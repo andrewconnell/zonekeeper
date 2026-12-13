@@ -62,8 +62,7 @@ Create both as custom tokens limited to the zones they serve:
 | `ZONEKEEPER_<NAME>_READ` | `Zone` → `DNS` → `Read` | `plan`, `snapshot` |
 | `ZONEKEEPER_<NAME>_EDIT` | `Zone` → `DNS` → `Edit` | `apply` (reads and writes) |
 
-> [!IMPORTANT]
-> Whether looking a zone up by name works with `DNS` permissions alone, or also needs `Zone` → `Zone` → `Read`, is not confirmed yet ([#3](https://github.com/andrewconnell/zonekeeper/issues/3)). Until it is, pin `zoneId` in each zone file: reading a zone by ID needs only `DNS` → `Read`.
+`Zone` → `DNS` → `Read` is all the read token needs: it covers looking a zone up by name (`GET /zones?name=`), reading it by a pinned `zoneId`, and listing its records. No `Zone` → `Zone` permission is required. Confirmed on 2026-12-13 against a live zone with a DNS-only token, which Cloudflare refused for a zone settings read.
 
 ## Commands
 

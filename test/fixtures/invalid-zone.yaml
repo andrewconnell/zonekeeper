@@ -1,0 +1,18 @@
+zone: example.com
+zoneId: not-a-zone-id
+records:
+  - name: '@'
+    type: MX
+    content: mail.example.com
+    managed: true
+
+  - name: unexplained
+    type: A
+    content: 192.0.2.2
+    managed: false
+
+  - name: proxied-txt
+    type: TXT
+    content: hello
+    proxied: true
+    managed: true

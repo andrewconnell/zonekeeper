@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import { buildPlan } from '../../src/engine/diff.ts';
+import { hasDrift } from '../../src/engine/types.ts';
+import type { DeclaredRecord, LiveRecord, ZoneFile } from '../../src/engine/types.ts';
+
+const ZONE = 'example.com';
+const zoneWith = (records: DeclaredRecord[]): ZoneFile => ({
+  zone: ZONE,
+  zoneId: '0123456789abcdef0123456789abcdef',
+  records,
+});
+
+const liveA = (over: Partial<LiveRecord> = {}): LiveRecord => ({
+  id: 'r1',
+  name: 'www.example.com',
+  type: 'A',
+  content: '192.0.2.1',
+  proxied: true,
+  ttl: 1,
+  comment: null,
+  ...over,
+});
+
+const declaredA = (over: Partial<DeclaredRecord> = {}): DeclaredRecord => ({
+  name: 'www',
+  type: 'A',
+  content: '192.0.2.1',
+  proxied: true,
+  managed: true,
+  ...over,
+});
+
+describe('buildPlan — managed records', () => {
+  it('reports noop when declared matches live', () => {
+    const plan = buildPlan(zoneWith([declaredA()]), [liveA()]);
+    expect(plan.managed).toHaveLength(1);
+    expect(plan.managed[0].action).toBe('noop');
+    expect(hasDrift(plan)).toBe(false);
+  });
+
+  it('reports create when declared has no live counterpart', () => {
+    const plan = buildPlan(zoneWith([declaredA()]), []);
+    expect(plan.managed[0].action).toBe('create');
+  });
+
+  it('reports update with the changed fields', () => {
+    const plan = buildPlan(zoneWith([declaredA({ content: '192.0.2.9' })]), [liveA()]);
+    expect(plan.managed[0].action).toBe('update');
+    expect(plan.managed[0].fields).toContain('content');
+    expect(plan.managed[0].live?.id).toBe('r1');
+  });
+
+  it('detects a comment-only change', () => {
+    const plan = buildPlan(zoneWith([declaredA({ comment: 'new note' })]), [liveA()]);
+    expect(plan.managed[0].action).toBe('update');
+    expect(plan.managed[0].fields).toEqual(['comment']);
+  });
+
+  it('reports delete for state: absent when the record still exists', () => {
+    const plan = buildPlan(zoneWith([declaredA({ state: 'absent' })]), [liveA()]);
+    expect(plan.managed[0].action).toBe('delete');
+  });
+
+  it('reports noop for state: absent when the record is already gone', () => {
+    const plan = buildPlan(zoneWith([declaredA({ state: 'absent' })]), []);
+    expect(plan.managed[0].action).toBe('noop');
+  });
+});
+
+describe('buildPlan — protected records', () => {
+  it('puts a differing protected record in the protected bucket, never managed', () => {
+    const declared = declaredA({ managed: false, protected: 'mail', content: '192.0.2.9' });
+    const plan = buildPlan(zoneWith([declared]), [liveA()]);
+    expect(plan.managed).toHaveLength(0);
+    expect(plan.protected).toHaveLength(1);
+    expect(plan.protected[0].action).toBe('update');
+    expect(plan.protected[0].reason).toBe('mail');
+    expect(hasDrift(plan)).toBe(true);
+  });
+
+  it('reports noop for a matching protected record', () => {
+    const declared = declaredA({ managed: false, protected: 'mail' });
+    const plan = buildPlan(zoneWith([declared]), [liveA()]);
+    expect(plan.protected[0].action).toBe('noop');
+    expect(hasDrift(plan)).toBe(false);
+  });
+});
+
+describe('buildPlan — undeclared records', () => {
+  it('reports a live record absent from the declaration and never deletes it', () => {
+    const plan = buildPlan(zoneWith([]), [liveA()]);
+    expect(plan.undeclared).toHaveLength(1);
+    expect(plan.undeclared[0].action).toBe('delete');
+    expect(plan.undeclared[0].managed).toBe(false);
+    expect(plan.managed).toHaveLength(0);
+    expect(hasDrift(plan)).toBe(true);
+  });
+});
+
+describe('buildPlan — ambiguous (type, name) groups', () => {
+  const txt = (content: string, over: Partial<DeclaredRecord> = {}): DeclaredRecord => ({
+    name: '@',
+    type: 'TXT',
+    content,
+    managed: true,
+    ...over,
+  });
+  const liveTxt = (id: string, content: string): LiveRecord => ({
+    id,
+    name: 'example.com',
+    type: 'TXT',
+    content,
+    ttl: 1,
+    comment: null,
+  });
+
+  it('matches multiple same-name TXT records on content', () => {
+    const plan = buildPlan(
+      zoneWith([txt('one'), txt('two')]),
+      [liveTxt('a', 'two'), liveTxt('b', 'one')],
+    );
+    expect(plan.managed.every((item) => item.action === 'noop')).toBe(true);
+    expect(plan.undeclared).toHaveLength(0);
+  });
+
+  it('treats a content edit in an ambiguous group as delete plus create', () => {
+    const plan = buildPlan(
+      zoneWith([txt('one'), txt('three')]),
+      [liveTxt('a', 'one'), liveTxt('b', 'two')],
+    );
+    const actions = plan.managed.map((item) => item.action).sort();
+    expect(actions).toEqual(['create', 'noop']);
+    expect(plan.undeclared).toHaveLength(1);
+    expect(plan.undeclared[0].live?.id).toBe('b');
+  });
+});

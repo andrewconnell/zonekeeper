@@ -1,0 +1,6 @@
+zone: example.com
+zoneId: 0123456789abcdef0123456789abcdef
+records:
+  - name: www
+    type: A
+      content: 192.0.2.1

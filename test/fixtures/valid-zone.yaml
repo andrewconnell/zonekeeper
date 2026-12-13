@@ -1,0 +1,31 @@
+zone: example.com
+zoneId: 0123456789abcdef0123456789abcdef
+records:
+  - name: '@'
+    type: A
+    content: 192.0.2.1
+    proxied: true
+    managed: true
+    comment: apex placeholder
+
+  - name: www
+    type: CNAME
+    content: origin.example.com
+    proxied: true
+    managed: true
+
+  - name: '@'
+    type: MX
+    content: mail.example.com
+    priority: 0
+    managed: false
+    protected: production mail delivery — MX
+
+  - name: _sip._tcp
+    type: SRV
+    data:
+      priority: 1
+      weight: 1
+      port: 443
+      target: sip.example.net
+    managed: true

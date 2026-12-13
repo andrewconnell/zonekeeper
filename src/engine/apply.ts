@@ -17,6 +17,7 @@ export function toApiBody(record: DeclaredRecord, zone: string): object {
     ttl: record.ttl ?? 1,
     comment: record.comment ?? '',
   };
+  if (record.tags) body.tags = record.tags;
   if (record.data) body.data = record.data;
   else body.content = record.content ?? '';
   if (record.type === 'MX') body.priority = record.priority ?? 0;

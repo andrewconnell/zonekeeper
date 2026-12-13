@@ -8,6 +8,8 @@ export interface Canonical {
   proxied: boolean;
   ttl: number;
   comment: string;
+  /** Key-sorted tags as JSON; undefined for a declaration that has none. */
+  tags?: string;
   priority?: number;
   /**
    * True when this record's payload came from a `data` object. Cloudflare
@@ -48,6 +50,10 @@ function serialiseData(data: RecordData): string {
   return JSON.stringify(sorted);
 }
 
+function sortedTags(tags: readonly string[]): string {
+  return JSON.stringify([...tags].sort());
+}
+
 function payloadOf(content: string | undefined, data: RecordData | undefined): string {
   if (data && Object.keys(data).length > 0) return serialiseData(data);
   return unquote(content ?? '');
@@ -61,6 +67,7 @@ export function canonicalDeclared(record: DeclaredRecord, zone: string): Canonic
     proxied: record.proxied ?? false,
     ttl: record.ttl ?? 1,
     comment: (record.comment ?? '').trim(),
+    tags: record.tags === undefined ? undefined : sortedTags(record.tags),
     priority: record.priority,
     hasData: Boolean(record.data && Object.keys(record.data).length > 0),
   };
@@ -74,6 +81,7 @@ export function canonicalLive(record: LiveRecord, zone: string): Canonical {
     proxied: record.proxied ?? false,
     ttl: record.ttl ?? 1,
     comment: (record.comment ?? '').trim(),
+    tags: record.tags?.length ? sortedTags(record.tags) : undefined,
     priority: record.priority,
     hasData: Boolean(record.data && Object.keys(record.data).length > 0),
   };
@@ -86,6 +94,9 @@ export function changedFields(declared: Canonical, live: Canonical): string[] {
   if (declared.proxied !== live.proxied) fields.push('proxied');
   if (declared.ttl !== live.ttl) fields.push('ttl');
   if (declared.comment !== live.comment) fields.push('comment');
+  // Tags are compared only when declared; a live record without tags
+  // has none.
+  if (declared.tags !== undefined && declared.tags !== (live.tags ?? '[]')) fields.push('tags');
   // Only compare top-level `priority` for records that carry no `data`. SRV and
   // SVCB keep priority INSIDE data (already compared via payload), and Cloudflare
   // mirrors it back out to a top-level field that toApiBody never sends — so

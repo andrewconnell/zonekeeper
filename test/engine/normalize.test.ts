@@ -217,4 +217,24 @@ describe('canonicalisation', () => {
     };
     expect(changedFields(canonicalDeclared(declared, ZONE), canonicalLive(live, ZONE))).toEqual([]);
   });
+
+  it('compares tags, in any order, when they are declared', () => {
+    const declared: DeclaredRecord = { name: 'x', type: 'A', content: '192.0.2.1', tags: ['b:2', 'a:1'], managed: true };
+    const live: LiveRecord = { id: 'r1', name: 'x.example.com', type: 'A', content: '192.0.2.1', ttl: 1, comment: null, tags: ['a:1', 'b:2'] };
+    expect(changedFields(canonicalDeclared(declared, ZONE), canonicalLive(live, ZONE))).toEqual([]);
+    const changed = { ...live, tags: ['a:1'] };
+    expect(changedFields(canonicalDeclared(declared, ZONE), canonicalLive(changed, ZONE))).toEqual(['tags']);
+  });
+
+  it('leaves tags alone when the declaration has none', () => {
+    const declared: DeclaredRecord = { name: 'x', type: 'A', content: '192.0.2.1', managed: true };
+    const live: LiveRecord = { id: 'r1', name: 'x.example.com', type: 'A', content: '192.0.2.1', ttl: 1, comment: null, tags: ['a:1'] };
+    expect(changedFields(canonicalDeclared(declared, ZONE), canonicalLive(live, ZONE))).toEqual([]);
+  });
+
+  it('treats a live record with no tags field as having none', () => {
+    const declared: DeclaredRecord = { name: 'x', type: 'A', content: '192.0.2.1', tags: [], managed: true };
+    const live: LiveRecord = { id: 'r1', name: 'x.example.com', type: 'A', content: '192.0.2.1', ttl: 1, comment: null };
+    expect(changedFields(canonicalDeclared(declared, ZONE), canonicalLive(live, ZONE))).toEqual([]);
+  });
 });

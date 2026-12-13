@@ -7,6 +7,7 @@ const ZONE = 'example.com';
 const zoneWith = (records: DeclaredRecord[]): ZoneFile => ({
   zone: ZONE,
   zoneId: '0123456789abcdef0123456789abcdef',
+  credential: 'personal',
   records,
 });
 

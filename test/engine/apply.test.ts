@@ -58,6 +58,17 @@ describe('toApiBody', () => {
   });
 });
 
+describe('toApiBody tags', () => {
+  it('sends declared tags', () => {
+    const body = toApiBody(declared({ tags: ['owner:web'] }), ZONE) as Record<string, unknown>;
+    expect(body.tags).toEqual(['owner:web']);
+  });
+
+  it('sends no tags key when none are declared', () => {
+    expect(toApiBody(declared(), ZONE)).not.toHaveProperty('tags');
+  });
+});
+
 describe('toApiBody defaults', () => {
   it('sends auto ttl, an empty comment and proxied false when they are omitted', () => {
     const body = toApiBody(declared({ proxied: undefined }), ZONE) as Record<string, unknown>;

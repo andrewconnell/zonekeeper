@@ -30,6 +30,7 @@ export interface DeclaredRecord {
   proxied?: boolean;
   /** 1 means "auto". Proxied records are always 1. */
   ttl?: number;
+  /** Compared and sent only when declared; '' manages it as empty. */
   comment?: string;
   /** Cloudflare record tags, `name:value`. Compared and sent only when declared. */
   tags?: string[];

@@ -96,15 +96,18 @@
           "maximum": 65535
         },
         "proxied": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Valid only on A, AAAA and CNAME. Defaults to false."
         },
         "ttl": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 86400
+          "maximum": 86400,
+          "description": "Seconds; 1 means auto. Defaults to 1."
         },
         "comment": {
-          "type": "string"
+          "type": "string",
+          "description": "Managed only when declared: omitted leaves the live comment alone; an empty string manages it as empty."
         },
         "tags": {
           "type": "array",
@@ -112,7 +115,7 @@
             "type": "string",
             "pattern": "^[^:\\s]+:.*$"
           },
-          "description": "Cloudflare record tags, name:value."
+          "description": "Cloudflare record tags, name:value. Managed only when declared: omitted leaves the live tags alone; an empty list manages them as empty."
         },
         "managed": {
           "type": "boolean"

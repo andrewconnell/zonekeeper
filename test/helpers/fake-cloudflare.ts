@@ -15,7 +15,9 @@ export interface FakeCall {
 /**
  * An in-memory Cloudflare API covering the calls Zonekeeper makes: zone
  * lookup by id and by name, and DNS record list, create, update and
- * delete. `failWrites` makes every write answer with a 500.
+ * delete. An update is a PATCH: the fields sent replace the stored ones
+ * and every other field is kept, as Cloudflare does. Any other write
+ * method answers 405. `failWrites` makes every write answer with a 500.
  */
 export function fakeCloudflare(zones: FakeZone[], options: { failWrites?: boolean } = {}) {
   const calls: FakeCall[] = [];
@@ -54,6 +56,7 @@ export function fakeCloudflare(zones: FakeZone[], options: { failWrites?: boolea
       proxied: body.proxied as boolean | undefined,
       ttl: Number(body.ttl),
       comment: (body.comment as string) || null,
+      ...(body.tags ? { tags: body.tags as string[] } : {}),
     });
     if (method === 'POST') {
       const created = record(`r${next++}`);
@@ -61,11 +64,14 @@ export function fakeCloudflare(zones: FakeZone[], options: { failWrites?: boolea
       return ok(created);
     }
     const id = recordsMatch[2]!;
-    if (method === 'PUT') {
-      const updated = record(id);
+    if (method === 'PATCH') {
+      const current = zone.records.find((r) => r.id === id);
+      if (!current) return fail(404, 'Record does not exist');
+      const updated: LiveRecord = { ...current, ...(body as Partial<LiveRecord>), id };
       zone.records = zone.records.map((r) => (r.id === id ? updated : r));
       return ok(updated);
     }
+    if (method !== 'DELETE') return fail(405, `method ${method} not allowed`);
     zone.records = zone.records.filter((r) => r.id !== id);
     return ok({ id });
   };

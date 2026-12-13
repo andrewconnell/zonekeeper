@@ -102,5 +102,6 @@ Follow-Up Actions:
 
 ## References
 
+- PR: [#13](https://github.com/andrewconnell/zonekeeper/pull/13)
 - Design: [`docs/superpowers/specs/issue-1333-20261212-zonekeeper-design.md`](../superpowers/specs/issue-1333-20261212-zonekeeper-design.md), *Record states and plan buckets*, *Import*, *The Action*
 - Issue: [#1](https://github.com/andrewconnell/zonekeeper/issues/1)

@@ -86,5 +86,6 @@ Follow-Up Actions:
 
 ## References
 
+- PR: [#13](https://github.com/andrewconnell/zonekeeper/pull/13)
 - Rule: `.claude/rules/SUPERPOWERS.md` section 4
 - Command: `.claude/commands/squash-merge.md`

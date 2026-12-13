@@ -101,5 +101,6 @@ Follow-Up Actions:
 
 ## References
 
+- PR: [#13](https://github.com/andrewconnell/zonekeeper/pull/13)
 - zizmor: https://docs.zizmor.sh/
 - Related ADRs: [0003](0003-one-release-unit-with-v-tags.md) (release-please App token), [0008](0008-workflow-dependencies-are-locked-in-actions-lock.md)

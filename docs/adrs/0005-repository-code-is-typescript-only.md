@@ -90,4 +90,5 @@ Follow-Up Actions:
 
 ## References
 
+- PR: [#13](https://github.com/andrewconnell/zonekeeper/pull/13)
 - Rule: `.claude/rules/TYPESCRIPT.md`

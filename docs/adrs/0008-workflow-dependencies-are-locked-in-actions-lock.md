@@ -103,5 +103,6 @@ Follow-Up Actions:
 
 ## References
 
+- PR: [#13](https://github.com/andrewconnell/zonekeeper/pull/13)
 - gh-actions-lock: https://github.com/github/gh-actions-lock
 - Related ADRs: [0007](0007-least-privilege-workflows-and-zizmor.md) (least privilege, zizmor gate)

@@ -4,7 +4,14 @@ import type { DeclaredRecord, LiveRecord, Plan, PlanItem, ZoneFile } from './typ
 const groupKey = (type: string, name: string) => `${type}|${name}`;
 const label = (type: string, name: string, zone: string) => `${type} ${shortName(name, zone)}`;
 
-/** Records Cloudflare owns, such as Workers custom domains: read-only in the API. */
+/**
+ * Records Cloudflare owns, such as Workers custom domains: read-only in
+ * the API. The marking field is not yet confirmed against a live
+ * custom-domain record (#6), so both candidates count. On ordinary
+ * records Cloudflare sends neither: `meta` is empty and `locked` absent
+ * (checked against 40 live records on 2026-12-13). A record this misses
+ * lands in the undeclared bucket, which is reported and never written.
+ */
 export function isCloudflareOwned(record: LiveRecord): boolean {
   return record.locked === true || record.meta?.read_only === true;
 }

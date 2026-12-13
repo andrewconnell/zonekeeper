@@ -81,7 +81,7 @@ Create both as custom tokens limited to the zones they serve:
 | `ZONEKEEPER_<NAME>_READ` | `Zone` → `DNS` → `Read` | `plan`, `snapshot` |
 | `ZONEKEEPER_<NAME>_EDIT` | `Zone` → `DNS` → `Edit` | `apply` (reads and writes) |
 
-`Zone` → `DNS` → `Read` is all the read token needs: it covers looking a zone up by name (`GET /zones?name=`), reading it by a pinned `zoneId`, and listing its records. No `Zone` → `Zone` permission is required. Confirmed on 2026-12-13 against a live zone with a DNS-only token, which Cloudflare refused for a zone settings read.
+`Zone` → `DNS` → `Read` is all the read token needs: it covers looking a zone up by name (`GET /zones?name=`), reading it by a pinned `zoneId`, and listing its records. It also covers reading the zone's DNSSEC status (`GET /zones/{id}/dnssec`). No `Zone` → `Zone` permission is required. Confirmed on 2026-12-13 against live zones with a DNS-only token, which Cloudflare refused for a zone settings read.
 
 ## Commands
 

@@ -20,10 +20,11 @@ function line(item: PlanItem, willApply: boolean): string {
 
 const changed = (items: PlanItem[]) => items.filter((item) => item.action !== 'noop');
 
-export function renderMarkdown(plan: Plan): string {
-  if (!hasDrift(plan)) return '# DNS plan\n\nNo changes: the live zone matches the zone file.\n';
+export function renderMarkdown(plan: Plan, zone: string): string {
+  const title = `# DNS plan: ${zone}\n`;
+  if (!hasDrift(plan)) return `${title}\nNo changes: the live zone matches the zone file.\n`;
 
-  const parts: string[] = ['# DNS plan\n'];
+  const parts: string[] = [title];
 
   const managed = changed(plan.managed);
   parts.push('## Managed: will be applied\n');

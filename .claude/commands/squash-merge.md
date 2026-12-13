@@ -61,8 +61,8 @@ A PR without these headings still works — step 8 falls back to the plan/spec f
 
    Fold the result into step 9's confirmation block. Then **sanity-check the level against the diff** and speak up if it looks wrong:
 
-   - a `fix:` that adds a new endpoint, MCP tool, CLI command, or config option is a `feat:`
-   - a change to a Worker's request/response behavior, a removed CLI flag or MCP tool parameter, or a changed D1 schema that breaks existing data is breaking → needs `!`
+   - a `fix:` that adds a new CLI command or flag, Action input, or zone-file key is a `feat:`
+   - a removed or renamed CLI command, flag or Action input, a zone-file schema change that rejects a file that validated before, or a changed exit code is breaking → needs `!`
    - `refactor:`, `chore:`, `style:`, `test:`, `ci:` and `build:` do **not** bump (`docs:` does not either). That is usually right, but flag it when the change actually alters behavior.
 
    Advise only — never block the merge on this. If the level looks wrong, the fix is to retitle the PR before merging. If the check can't run for any other reason (the fetch fails, the script errors), report "version impact: unavailable" in the confirmation and proceed — the advisor's own failure must never block a merge.
@@ -149,7 +149,7 @@ A PR without these headings still works — step 8 falls back to the plan/spec f
          verified: already exists
 
    ⏳ PARALLEL-SAFE (2) — run these now, in another terminal
-     – create the KV namespace in the Cloudflare dashboard
+     – install the release-please GitHub App on the repo
          no mechanical check
      ✗ inferred: the diff references `vars.EXAMPLE_FOO`; does that variable
        exist?

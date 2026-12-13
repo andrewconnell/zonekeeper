@@ -1,0 +1,17 @@
+zone: example.com
+credential: personal
+checks:
+  mail: present
+records:
+  - name: '@'
+    type: MX
+    content: mail.example.net
+    priority: 0
+    managed: false
+    protected: delivers all mail for the domain
+
+  - name: www
+    type: A
+    content: 192.0.2.1
+    proxied: true
+    managed: true

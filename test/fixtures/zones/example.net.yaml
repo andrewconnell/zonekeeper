@@ -1,0 +1,11 @@
+zone: example.net
+zoneId: 0123456789abcdef0123456789abcdef
+credential: side-project
+checks:
+  mail: none
+records:
+  - name: www
+    type: CNAME
+    content: example.com
+    proxied: true
+    managed: true

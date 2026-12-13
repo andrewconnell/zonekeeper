@@ -1,0 +1,36 @@
+name: Generic issue
+description: Generic issue
+
+body:
+- type: textarea
+  attributes:
+    label: Why
+    description: The user or product reason. Link to related issues.
+
+- type: textarea
+  attributes:
+    label: Acceptance criteria
+    description: Observable, testable conditions (this is what Superpowers' review checks against)
+    value: |
+      - [ ] 
+      - [ ] 
+
+- type: textarea
+  attributes:
+    label: Constraints & decisions (durable only)
+    description: Hard constraints that must survive replanning & locked decisions with rationale
+    value: |
+      - Hard constraints
+        - [ ] *never writes or deletes a record that is not declared `managed: true`*
+        - [ ] 
+      - Locked decisions with rationale
+        - [ ] *an apply does only what the reviewed plan showed*
+        - [ ] 
+
+- type: textarea
+  attributes:
+    label: References
+    description: Source patterns, specs, related issues. Paths are fine.
+    value: |
+      - [ ] 
+      - [ ] 

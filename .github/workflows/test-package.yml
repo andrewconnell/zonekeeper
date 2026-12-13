@@ -1,0 +1,119 @@
+name: Test package
+
+# Type-checks, builds and coverage-tests the zonekeeper package on every
+# supported Node line (ADR 0006). Runs on PRs so a coverage drop fails
+# before merge, and on pushes to main. It only tests: no credentials.
+
+defaults:
+  run:
+    shell: bash
+
+on:
+  # not path-filtered, so `package-tests` reports on every PR and can
+  # be a required check
+  pull_request:
+    types: [opened, reopened, synchronize]
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'test/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'tsconfig.build.json'
+      - 'vitest.config.mts'
+      - '.nvmrc'
+      - '.github/workflows/test-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ######################################################################
+  # one leg per supported Node line: the CLI's engines floor (22) and
+  # the Action runtime (node24)
+  ######################################################################
+  test:
+    name: Test on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.x', '24.x']
+    steps:
+      - name: Checkout repo codebase
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🔧  Setup Node v${{ matrix.node }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: ⬇️  Install dependencies
+        run: npm ci
+
+      - name: 🔎  Type-check
+        run: npm run typecheck
+
+      - name: 🏗️  Build
+        run: npm run build
+
+      # the built bin, as npm would run it
+      - name: 🚬  Smoke-test the built bin
+        run: node dist/cli/bin.js --version
+
+      - name: 🧪  Run tests with coverage
+        run: npm run test:coverage
+
+      # skipped when the tests died before writing a report, so a crash
+      # fails once, not twice
+      - name: 📃  Generate coverage report
+        if: always() && matrix.node == '24.x' && hashFiles('.build/coverage/cobertura-coverage.xml') != ''
+        uses: irongut/CodeCoverageSummary@51cc3a756ddcd398d447c044c02cb6aa83fdae95 # v1.3.0
+        with:
+          filename: .build/coverage/cobertura-coverage.xml
+          format: markdown
+          indicators: true
+          output: file
+          thresholds: '80 90'
+
+      - name: 📃  Publish coverage results
+        if: always() && matrix.node == '24.x' && hashFiles('code-coverage-results.md') != ''
+        run: |
+          echo "## Coverage" >> "$GITHUB_STEP_SUMMARY"
+          cat code-coverage-results.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 📦  Upload coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.node == '24.x'
+        with:
+          name: coverage
+          path: .build/coverage/
+          if-no-files-found: ignore
+
+  ######################################################################
+  # one stable check name for the ruleset: matrix leg names are not
+  # required checks
+  ######################################################################
+  package-tests:
+    name: package-tests
+    needs: [test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: ✅  Roll up package test results
+        env:
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "test=$TEST"
+          case "$TEST" in failure|cancelled) exit 1 ;; esac

@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { Ajv, type ErrorObject } from 'ajv';
 import type { Diagnostic } from './diagnostics.ts';
-import { unquote } from './normalize.ts';
+import { canonicalDeclared, shortName, unquote } from './normalize.ts';
 import type { DeclaredRecord, ZoneFile } from './types.ts';
 import type { LoadedZone, PathSegment } from './zone-file.ts';
 
 /** A validation problem, with the path of what it is about. */
 export interface Problem {
   path: PathSegment[];
+  /** Locate the key the path ends in, not its value. */
+  atKey?: true;
   message: string;
 }
 
@@ -37,15 +39,29 @@ function dotted(path: readonly PathSegment[]): string {
     .join('');
 }
 
+// Errors from the schema's if/then rules arrive as "must NOT be valid"
+// or as a bare enum failure on a legal value. Say what the rule means.
+const RULES: Record<string, string> = {
+  '#/definitions/record/allOf/1/then/not': 'a managed record must not carry a protected reason',
+  '#/definitions/record/allOf/5/then/properties/type/enum':
+    'proxied is valid only on A, AAAA and CNAME records',
+  '#/definitions/record/allOf/6/then/not': 'state: absent is valid only on a managed record',
+};
+
 function schemaProblem(error: ErrorObject): Problem {
   const at = segments(error.instancePath);
+  const rule = RULES[error.schemaPath];
+  if (rule !== undefined) {
+    const record = at.slice(0, 2);
+    return { path: record, message: `${dotted(record)}: ${rule}` };
+  }
   const extra = error.keyword === 'additionalProperties'
     ? (error.params as { additionalProperty: string }).additionalProperty
     : undefined;
   const message = extra === undefined
     ? `${dotted(at)}: ${error.message}`
     : `${dotted(at)}: ${error.message} ('${extra}')`;
-  return { path: extra === undefined ? at : [...at, extra], message };
+  return extra === undefined ? { path: at, message } : { path: [...at, extra], atKey: true, message };
 }
 
 /**
@@ -73,6 +89,9 @@ function isDmarc(record: DeclaredRecord): boolean {
  */
 export function checkInvariants(zone: ZoneFile): Problem[] {
   const problems: Problem[] = [];
+  if (zone.zone !== zone.zone.toLowerCase()) {
+    problems.push({ path: ['zone'], message: `zone ${zone.zone}: the zone name must be lowercase` });
+  }
   const at = (index: number, message: string, ...rest: PathSegment[]) =>
     problems.push({ path: ['records', index, ...rest], message });
   const present = zone.records
@@ -121,7 +140,8 @@ export function checkInvariants(zone: ZoneFile): Problem[] {
 
   // At most one SPF and one DMARC record per name. Two SPF records at one
   // name is a permanent permerror; two DMARC records means neither is
-  // honoured. Each repeat is reported at the record that repeats.
+  // honoured. Names are compared as the diff sees them ('@' and the zone
+  // name are one name), and each repeat is reported where it repeats.
   const spfSeen = new Map<string, number>();
   const dmarcSeen = new Map<string, number>();
   for (const { record, index } of present) {
@@ -130,16 +150,22 @@ export function checkInvariants(zone: ZoneFile): Problem[] {
       [isDmarc, dmarcSeen, 'DMARC'],
     ] as const) {
       if (!isKind(record)) continue;
-      const count = (seen.get(record.name) ?? 0) + 1;
-      seen.set(record.name, count);
-      if (count > 1) at(index, `${record.name}: expected at most one ${kind} record, found ${count}`);
+      const name = shortName(canonicalDeclared(record, zone.zone).name, zone.zone);
+      const count = (seen.get(name) ?? 0) + 1;
+      seen.set(name, count);
+      if (count > 1) at(index, `${name}: expected at most one ${kind} record, found ${count}`);
     }
   }
 
+  // Two declarations of one record, compared exactly as the diff matches
+  // them: canonical name and payload, so '@' against the zone name or
+  // reordered data keys are still one record. Left in, the first would
+  // claim the live record, and a managed alias could delete or rewrite a
+  // record another declaration protects.
   const declared = new Map<string, number>();
   zone.records.forEach((record, index) => {
-    const payload = record.content ?? JSON.stringify(record.data ?? {});
-    const key = `${record.type}|${record.name}|${unquote(payload)}`;
+    const canonical = canonicalDeclared(record, zone.zone);
+    const key = `${record.type} ${shortName(canonical.name, zone.zone)} ${canonical.payload}`;
     const count = (declared.get(key) ?? 0) + 1;
     declared.set(key, count);
     if (count > 1) at(index, `duplicate record declared ${count} times: ${key}`);
@@ -156,9 +182,11 @@ export function validateZone(loaded: LoadedZone): Diagnostic[] {
   const schemaProblems = validateSchema(loaded.data);
   const problems =
     schemaProblems.length > 0 ? schemaProblems : checkInvariants(loaded.data as ZoneFile);
-  return problems.map((problem) => ({
-    file: loaded.file,
-    ...loaded.locate(problem.path),
-    message: problem.message,
-  }));
+  return problems
+    .map((problem) => ({
+      file: loaded.file,
+      ...loaded.locate(problem.path, { key: problem.atKey === true }),
+      message: problem.message,
+    }))
+    .sort((a, b) => a.line - b.line || a.column - b.column);
 }

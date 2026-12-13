@@ -22,7 +22,7 @@ const mx = (priority = 0): DeclaredRecord => ({
 const spf: DeclaredRecord = {
   name: '@',
   type: 'TXT',
-  content: 'v=spf1 include:spf.protection.outlook.com -all',
+  content: 'v=spf1 include:spf.example.net -all',
   managed: false,
   protected: 'mail',
 };
@@ -51,7 +51,7 @@ describe('checkInvariants', () => {
   });
 
   it('rejects an SPF value that does not start with v=spf1', () => {
-    const broken: DeclaredRecord = { ...spf, content: 'v=spf2 include:spf.protection.outlook.com -all' };
+    const broken: DeclaredRecord = { ...spf, content: 'v=spf2 include:spf.example.net -all' };
     const errors = check(zoneWith([mx(), broken, dmarc]));
     expect(errors.join('\n')).toMatch(/v=spf1/);
   });
@@ -78,7 +78,7 @@ describe('checkInvariants', () => {
     const sendSpf: DeclaredRecord = {
       name: 'send',
       type: 'TXT',
-      content: 'v=spf2 include:spf.protection.outlook.com -all',
+      content: 'v=spf2 include:spf.example.net -all',
       managed: false,
       protected: 'mail',
     };
@@ -126,7 +126,7 @@ describe('checkInvariants', () => {
     const sendSpf: DeclaredRecord = {
       name: 'send',
       type: 'TXT',
-      content: 'v=spf1 include:spf.protection.outlook.com -all',
+      content: 'v=spf1 include:spf.example.net -all',
       managed: false,
       protected: 'mail',
     };
@@ -179,5 +179,40 @@ describe('checkInvariants', () => {
   it('rejects an unmanaged record that has no protected reason at all', () => {
     const bare: DeclaredRecord = { name: 'x', type: 'A', content: '192.0.2.9', managed: false };
     expect(check(zoneWith([mx(), spf, dmarc, bare]))).toEqual(['A x: protected reason must not be empty']);
+  });
+
+  it('rejects a managed alias of a protected record written as the zone name', () => {
+    // '@' and 'example.com' are the same record to the diff; declared
+    // twice, the managed one would claim and delete the protected one.
+    const alias: DeclaredRecord = { name: 'example.com', type: 'TXT', content: spf.content, managed: true, state: 'absent' };
+    const problems = checkInvariants(zoneWith([mx(), alias, spf, dmarc]));
+    expect(problems.map((p) => p.message)).toContain(
+      'duplicate record declared 2 times: TXT @ v=spf1 include:spf.example.net -all',
+    );
+    expect(problems.find((p) => /duplicate/.test(p.message))?.path).toEqual(['records', 2]);
+  });
+
+  it('rejects an alias whose data keys are only reordered', () => {
+    const srv = (data: Record<string, number | string>, over: Partial<DeclaredRecord> = {}): DeclaredRecord => ({
+      name: '_sip._tcp', type: 'SRV', data, managed: true, ...over,
+    });
+    const problems = check(zoneWith([
+      mx(), spf, dmarc,
+      srv({ target: 'sip.example.net', port: 443, weight: 1, priority: 1 }, { ttl: 300 }),
+      srv({ priority: 1, weight: 1, port: 443, target: 'sip.example.net' }, { managed: false, protected: 'voice' }),
+    ]));
+    expect(problems.join('\n')).toMatch(/duplicate record declared 2 times: SRV _sip\._tcp/);
+  });
+
+  it('counts SPF records at one name however the name is written', () => {
+    const second: DeclaredRecord = { ...spf, name: 'example.com', content: 'v=spf1 include:other.example -all' };
+    expect(check(zoneWith([mx(), spf, second, dmarc])).join('\n')).toMatch(/@: expected at most one SPF record, found 2/);
+  });
+
+  it('rejects an uppercase zone name', () => {
+    const problems = checkInvariants({ ...zoneWith([mx(), spf, dmarc]), zone: 'Example.COM' });
+    expect(problems).toEqual([
+      { path: ['zone'], message: 'zone Example.COM: the zone name must be lowercase' },
+    ]);
   });
 });

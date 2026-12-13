@@ -41,25 +41,34 @@ describe('validateSchema', () => {
     expect(errors).toEqual(["records[0]: must have required property 'protected'"]);
   });
 
-  it('rejects proxied on a TXT record', () => {
+  it('rejects proxied on a TXT record, saying why', () => {
     const errors = messages({
       zone: 'example.com',
       zoneId: ZONE_ID,
       records: [{ name: 'x', type: 'TXT', content: 'hi', proxied: true, managed: true }],
     });
-    expect(errors.length).toBeGreaterThan(0);
+    expect(errors).toEqual(['records[0]: proxied is valid only on A, AAAA and CNAME records']);
   });
 
-  it('rejects a protected reason on a managed record', () => {
+  it('rejects a protected reason on a managed record, saying why', () => {
     const errors = messages({
       zone: 'example.com',
       zoneId: ZONE_ID,
       records: [{ name: 'x', type: 'A', content: '192.0.2.2', managed: true, protected: 'why?' }],
     });
-    expect(errors.length).toBeGreaterThan(0);
+    expect(errors).toEqual(['records[0]: a managed record must not carry a protected reason']);
   });
 
-  it('names an unknown key and points at it', () => {
+  it('rejects state: absent on a protected record', () => {
+    const errors = messages({
+      zone: 'example.com',
+      zoneId: ZONE_ID,
+      records: [{ name: 'x', type: 'A', content: '192.0.2.2', managed: false, protected: 'mail', state: 'absent' }],
+    });
+    expect(errors).toEqual(['records[0]: state: absent is valid only on a managed record']);
+  });
+
+  it('names an unknown key and points at the key', () => {
     const [problem] = validateSchema({
       zone: 'example.com',
       zoneId: ZONE_ID,
@@ -67,6 +76,7 @@ describe('validateSchema', () => {
     });
     expect(problem).toEqual({
       path: ['records', 0, 'colour'],
+      atKey: true,
       message: "records[0]: must NOT have additional properties ('colour')",
     });
   });
@@ -111,5 +121,36 @@ describe('validateZone', () => {
     expect(diagnostics).toEqual([
       expect.objectContaining({ line: 11, column: 11, message: expect.stringMatching(/lowercase/) }),
     ]);
+  });
+
+  it('puts an unknown key on its own line, even when its value is a block', () => {
+    const diagnostics = validateZone(load('unknown-key.yaml'));
+    expect(diagnostics).toEqual([
+      expect.objectContaining({ line: 8, column: 5, message: "records[0]: must NOT have additional properties ('extra')" }),
+    ]);
+  });
+
+  it('sorts diagnostics by line', () => {
+    const diagnostics = validateZone(load('invalid-zone.yaml'));
+    const lines = diagnostics.map((d) => d.line);
+    expect(lines).toEqual([...lines].sort((a, b) => a - b));
+  });
+
+  it('orders two problems on one line by column, keeping both', () => {
+    const zone = load('valid-zone.yaml');
+    const data = zone.data as { records: Record<string, unknown>[] };
+    data.records[1] = { name: 'www', type: 'A', content: ' ', managed: false, protected: ' ' };
+    const messages = validateZone(zone).map((d) => d.message);
+    expect(messages).toEqual([
+      'A www: protected reason must not be empty',
+      'A www: content must not be empty',
+    ]);
+  });
+});
+
+describe('validateSchema nested paths', () => {
+  it('names a nested key with a dot', () => {
+    expect(messages({ zone: 'example.com', zoneId: ZONE_ID, records: [{ name: 'x', type: 'SRV', data: {}, managed: true }] }))
+      .toEqual(['records[0].data: must NOT have fewer than 1 properties']);
   });
 });

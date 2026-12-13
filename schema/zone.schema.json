@@ -217,6 +217,30 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "managed": {
+                "const": false
+              }
+            },
+            "required": [
+              "managed"
+            ]
+          },
+          "then": {
+            "not": {
+              "properties": {
+                "state": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "state"
+              ]
+            }
+          }
         }
       ]
     }

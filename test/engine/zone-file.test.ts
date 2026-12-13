@@ -54,4 +54,20 @@ describe('LoadedZone.locate', () => {
   it('falls back to the document for a path that does not exist at all', () => {
     expect(zone.locate(['nope', 3])).toEqual({ line: 1, column: 1 });
   });
+
+  it('locates a key itself when asked for the key', () => {
+    expect(zone.locate(['records', 2, 'proxied'], { key: true })).toEqual({ line: 17, column: 5 });
+  });
+
+  it('falls back to the value search when the key is not there', () => {
+    expect(zone.locate(['records', 2, 'nope'], { key: true })).toEqual({ line: 14, column: 5 });
+  });
+
+  it('locates a top-level key', () => {
+    expect(zone.locate(['zoneId'], { key: true })).toEqual({ line: 2, column: 1 });
+  });
+
+  it('falls back to the value search when the parent is a list', () => {
+    expect(zone.locate(['records', 1], { key: true })).toEqual({ line: 9, column: 5 });
+  });
 });

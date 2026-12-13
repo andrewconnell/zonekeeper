@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isNode, LineCounter, parseDocument } from 'yaml';
+import { isMap, isNode, isScalar, LineCounter, parseDocument } from 'yaml';
 import type { Diagnostic, Position } from './diagnostics.ts';
 
 export type PathSegment = string | number;
@@ -12,8 +12,10 @@ export interface LoadedZone {
   /**
    * Line and column of the node at `path`, or of its nearest existing
    * ancestor when the path names something missing (a required key).
+   * With `key`, the last segment's key rather than its value: a value
+   * that is a block starts on the line after its key.
    */
-  locate(path: readonly PathSegment[]): Position;
+  locate(path: readonly PathSegment[], options?: { key?: boolean }): Position;
 }
 
 export type LoadResult = { ok: true; zone: LoadedZone } | { ok: false; diagnostics: Diagnostic[] };
@@ -55,7 +57,14 @@ export function loadZoneFile(file: string): LoadResult {
     zone: {
       file,
       data: doc.toJS(),
-      locate(path) {
+      locate(path, options = {}) {
+        if (options.key) {
+          const parent = path.length > 1 ? doc.getIn(path.slice(0, -1), true) : doc.contents;
+          const pair = isMap(parent)
+            ? parent.items.find((item) => isScalar(item.key) && item.key.value === path.at(-1))
+            : undefined;
+          if (isNode(pair?.key) && pair.key.range) return at(pair.key.range[0]);
+        }
         for (let depth = path.length; depth > 0; depth -= 1) {
           const node = doc.getIn(path.slice(0, depth), true);
           if (isNode(node) && node.range) return at(node.range[0]);

@@ -50,7 +50,12 @@ export async function applyPlan(
 
   for (const item of of('update')) {
     if (!item.declared || !item.live) continue;
-    await api.updateRecord(item.live.id, toApiBody(item.declared, zone));
+    // PUT replaces the whole record. Until updates move to PATCH (#4), a
+    // declaration without tags sends the live ones back so the update
+    // does not clear tags the plan never mentioned.
+    const body = toApiBody(item.declared, zone) as Record<string, unknown>;
+    if (item.declared.tags === undefined && item.live.tags !== undefined) body.tags = item.live.tags;
+    await api.updateRecord(item.live.id, body);
     result.updated += 1;
   }
 

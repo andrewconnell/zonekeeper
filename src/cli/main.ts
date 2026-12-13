@@ -22,6 +22,12 @@ export interface Io {
 
 const REPO = 'https://github.com/andrewconnell/zonekeeper';
 
+/** Relative to the working directory, unless that would climb out of it. */
+function shownPath(io: Io, file: string): string {
+  const rel = relative(io.cwd, file);
+  return rel.startsWith('..') ? file : rel;
+}
+
 const USAGE =
   'Usage:\n' +
   '  zonekeeper validate [zone...]                    schema and zone rules, no network\n' +
@@ -88,7 +94,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
   const zones = loadOrReport(args, io);
   if (zones === undefined) return 1;
   if (command === 'validate') {
-    for (const { loaded } of zones) io.out(`✔ ${relative(io.cwd, loaded.file)} is valid\n`);
+    for (const { loaded } of zones) io.out(`✔ ${shownPath(io, loaded.file)} is valid\n`);
     return 0;
   }
 
@@ -156,7 +162,7 @@ function loadOrReport(args: Args, io: Io): ZoneEntry[] | undefined {
   for (const diagnostic of diagnostics) {
     // paths relative to the working directory, which in Actions is the
     // repo root, so annotations attach to the file in the PR
-    const shown = { ...diagnostic, file: relative(io.cwd, diagnostic.file) };
+    const shown = { ...diagnostic, file: shownPath(io, diagnostic.file) };
     io.err(`${formatDiagnostic(shown)}\n`);
     if (annotate) io.out(`${githubAnnotation(shown)}\n`);
   }

@@ -20,5 +20,10 @@ export function readToken(
   if (!value) {
     throw new Error(`${variable} is not set: it holds the ${mode} token for credential "${name}"`);
   }
+  if (value !== value.trim()) {
+    throw new Error(
+      `${variable} has leading or trailing whitespace: a pasted secret often ends in a newline`,
+    );
+  }
   return value;
 }

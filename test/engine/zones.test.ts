@@ -1,3 +1,5 @@
+import { mkdtempSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadZones } from '../../src/engine/zones.ts';
@@ -56,5 +58,23 @@ describe('loadZones', () => {
   it('reports a folder with no zone files', () => {
     const { errors } = loadZones(dir('zones-empty'));
     expect(errors).toEqual([`no zone files (*.yaml) in ${dir('zones-empty')}`]);
+  });
+
+  it('reports an unreadable zone file instead of throwing', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'zonekeeper-'));
+    symlinkSync(join(tmp, 'missing.yaml'), join(tmp, 'example.com.yaml'));
+    const { zones, errors } = loadZones(tmp);
+    expect(zones).toEqual([]);
+    expect(errors).toEqual([`cannot read zone file at ${join(tmp, 'example.com.yaml')}`]);
+  });
+
+  it('follows a symlinked zone file', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'zonekeeper-'));
+    symlinkSync(join(dir('zones'), 'example.net.yaml'), join(tmp, 'example.net.yaml'));
+    expect(loadZones(tmp).zones.map((z) => z.zone.zone)).toEqual(['example.net']);
+  });
+
+  it('loads a zone named twice once', () => {
+    expect(loadZones(dir('zones'), ['example.net', 'example.net']).zones).toHaveLength(1);
   });
 });

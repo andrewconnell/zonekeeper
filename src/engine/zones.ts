@@ -33,7 +33,7 @@ export function loadZones(dir: string, names: readonly string[] = []): ZonesResu
   let available: string[];
   try {
     available = readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith(EXTENSION))
+      .filter((entry) => (entry.isFile() || entry.isSymbolicLink()) && entry.name.endsWith(EXTENSION))
       .map((entry) => entry.name.slice(0, -EXTENSION.length))
       .sort();
   } catch {
@@ -41,7 +41,7 @@ export function loadZones(dir: string, names: readonly string[] = []): ZonesResu
     return result;
   }
 
-  const wanted = names.length > 0 ? names : available;
+  const wanted = names.length > 0 ? [...new Set(names)] : available;
   if (wanted.length === 0) result.errors.push(`no zone files (*${EXTENSION}) in ${dir}`);
 
   for (const name of wanted) {
@@ -50,7 +50,13 @@ export function loadZones(dir: string, names: readonly string[] = []): ZonesResu
       result.errors.push(`no zone file for ${name}: expected ${file}`);
       continue;
     }
-    const outcome = loadZoneFile(file);
+    let outcome: ReturnType<typeof loadZoneFile>;
+    try {
+      outcome = loadZoneFile(file);
+    } catch (error) {
+      result.errors.push((error as Error).message);
+      continue;
+    }
     if (!outcome.ok) {
       result.diagnostics.push(...outcome.diagnostics);
       continue;

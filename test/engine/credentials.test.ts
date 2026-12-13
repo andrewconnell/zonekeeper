@@ -24,4 +24,10 @@ describe('readToken', () => {
       /ZONEKEEPER_PERSONAL_EDIT is not set/,
     );
   });
+
+  it('rejects a token with surrounding whitespace, naming the variable', () => {
+    expect(() => readToken({ ZONEKEEPER_PERSONAL_READ: 'secret\n' }, 'personal', 'read')).toThrow(
+      'ZONEKEEPER_PERSONAL_READ has leading or trailing whitespace: a pasted secret often ends in a newline',
+    );
+  });
 });

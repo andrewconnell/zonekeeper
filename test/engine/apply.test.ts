@@ -189,4 +189,30 @@ describe('applyPlan', () => {
     expect(api.updateRecord).not.toHaveBeenCalled();
     expect(api.deleteRecord).not.toHaveBeenCalled();
   });
+
+  it('sends back the live tags on an update when the declaration has none, so PUT does not clear them', async () => {
+    const api = fakeApi();
+    const plan: Plan = {
+      managed: [
+        { action: 'update', managed: true, key: 'A www', declared: declared(), live: { id: 'r1', tags: ['owner:web'] } as never },
+      ],
+      protected: [],
+      undeclared: [],
+    };
+    await applyPlan(plan, api, ZONE);
+    expect(api.updateRecord.mock.calls[0]![1]).toMatchObject({ tags: ['owner:web'] });
+  });
+
+  it('sends the declared tags on an update, not the live ones', async () => {
+    const api = fakeApi();
+    const plan: Plan = {
+      managed: [
+        { action: 'update', managed: true, key: 'A www', declared: declared({ tags: [] }), live: { id: 'r1', tags: ['owner:web'] } as never },
+      ],
+      protected: [],
+      undeclared: [],
+    };
+    await applyPlan(plan, api, ZONE);
+    expect(api.updateRecord.mock.calls[0]![1]).toMatchObject({ tags: [] });
+  });
 });

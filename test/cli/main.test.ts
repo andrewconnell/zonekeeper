@@ -269,4 +269,13 @@ describe('zonekeeper snapshot', () => {
     expect(code).toBe(1);
     expect(cf.calls).toEqual([]);
   });
+
+});
+
+describe('paths outside the working directory', () => {
+  it('prints absolute paths rather than a chain of ../', async () => {
+    const { err } = await call(['validate', '--zones', join(FIXTURES, 'zones-mixed')], { cwd: '/' + 'tmp' });
+    expect(err).toContain(`${join(FIXTURES, 'zones-mixed', 'example.org.yaml')}:1:7:`);
+    expect(err).not.toContain('../');
+  });
 });

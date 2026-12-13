@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/andrewconnell/zonekeeper/compare/v0.2.0...v0.3.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* PATCH updates; omitted comment is unmanaged (PR #20)
+
+### Features
+
+* PATCH updates; omitted comment is unmanaged (PR [#20](https://github.com/andrewconnell/zonekeeper/issues/20)) ([cb2860e](https://github.com/andrewconnell/zonekeeper/commit/cb2860ef4386e167b4533cad97ba9039f8533a69)), closes [#4](https://github.com/andrewconnell/zonekeeper/issues/4)
+
 ## [0.2.0](https://github.com/andrewconnell/zonekeeper/compare/v0.1.0...v0.2.0) (2026-12-13)
 
 

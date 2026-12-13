@@ -247,4 +247,17 @@ describe('checkInvariants', () => {
       { path: ['zone'], message: 'zone Example.COM: the zone name must be lowercase' },
     ]);
   });
+
+  it('rejects params on an AliasMode (priority 0) SVCB or HTTPS record', () => {
+    const alias = (type: 'SVCB' | 'HTTPS', params?: object): DeclaredRecord =>
+      ({ name: '@', type, data: { priority: 0, target: 'cdn.example.net.', ...(params ? { params } : {}) }, managed: true }) as DeclaredRecord;
+    expect(checkInvariants(zoneWith([alias('HTTPS', { alpn: ['h2'] })]))).toEqual([
+      {
+        path: ['records', 0, 'data', 'params'],
+        atKey: true,
+        message: 'HTTPS @: priority 0 (AliasMode) takes no params; remove them or use a priority of 1 or more',
+      },
+    ]);
+    expect(check(zoneWith([alias('SVCB')]))).toEqual([]);
+  });
 });

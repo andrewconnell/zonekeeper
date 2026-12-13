@@ -202,7 +202,7 @@ describe('canonicalisation', () => {
     const declared: DeclaredRecord = {
       name: '_index._agents',
       type: 'SVCB',
-      data: { priority: 1, target: 'www.example.com.', value: 'alpn="h2,h3" port="443"' },
+      data: { priority: 1, target: 'www.example.com.', params: { alpn: ['h2', 'h3'], port: 443 } },
       managed: true,
     };
     const live: LiveRecord = {

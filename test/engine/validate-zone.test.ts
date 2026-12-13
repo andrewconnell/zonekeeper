@@ -41,6 +41,45 @@ describe('validateSchema', () => {
     expect(errors).toEqual(["records[0]: must have required property 'protected'"]);
   });
 
+  it('accepts structured params on SVCB and HTTPS', () => {
+    const params = {
+      mandatory: ['alpn'], alpn: ['h2', 'h3'], 'no-default-alpn': true, port: 443,
+      ipv4hint: ['192.0.2.1'], ipv6hint: ['2001:db8::1'], ech: 'AEn+DQ==', key65000: 'raw',
+    };
+    for (const type of ['SVCB', 'HTTPS']) {
+      expect(messages({
+        zone: 'example.com', credential: 'personal',
+        records: [{ name: '_index._agents', type, data: { priority: 1, target: 'www.example.com.', params }, managed: true }],
+      })).toEqual([]);
+    }
+  });
+
+  it('rejects an unknown SvcParam, a bad port and a value string on SVCB', () => {
+    const errors = messages({
+      zone: 'example.com', credential: 'personal',
+      records: [
+        { name: 'a', type: 'SVCB', data: { priority: 1, target: '.', params: { alpns: ['h2'] } }, managed: true },
+        { name: 'b', type: 'SVCB', data: { priority: 1, target: '.', params: { port: '443' } }, managed: true },
+        { name: 'c', type: 'SVCB', data: { priority: 1, target: '.', value: 'port="443"' }, managed: true },
+        { name: 'd', type: 'SVCB', data: { priority: 1, target: '.', params: { key3: '443' } }, managed: true },
+      ],
+    });
+    expect(errors).toEqual([
+      "records[0].data.params: must NOT have additional properties ('alpns')",
+      'records[1].data.params.port: must be integer',
+      "records[2].data: must NOT have additional properties ('value')",
+      "records[3].data.params: must NOT have additional properties ('key3')",
+    ]);
+  });
+
+  it('rejects params on a record that is not SVCB or HTTPS, saying why', () => {
+    const errors = messages({
+      zone: 'example.com', credential: 'personal',
+      records: [{ name: '_sip._tcp', type: 'SRV', data: { priority: 1, weight: 1, port: 5060, target: 'sip.example.com', params: { port: 1 } }, managed: true }],
+    });
+    expect(errors).toEqual(['records[0]: data.params is valid only on SVCB and HTTPS records']);
+  });
+
   it('rejects proxied on a TXT record, saying why', () => {
     const errors = messages({
       zone: 'example.com',

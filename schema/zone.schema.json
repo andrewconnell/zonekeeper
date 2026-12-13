@@ -88,6 +88,11 @@
               "string",
               "number"
             ]
+          },
+          "properties": {
+            "params": {
+              "description": "SVCB and HTTPS only; see definitions/svcParams."
+            }
           }
         },
         "priority": {
@@ -274,8 +279,122 @@
               ]
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "SVCB",
+                  "HTTPS"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "required": [
+                  "priority",
+                  "target"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "priority": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "0 is AliasMode, which takes no params; 1 or more is ServiceMode."
+                  },
+                  "target": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "$ref": "#/definitions/svcParams"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "data": {
+                "not": {
+                  "required": [
+                    "params"
+                  ]
+                }
+              }
+            }
+          }
         }
       ]
+    },
+    "svcParams": {
+      "type": "object",
+      "description": "RFC 9460 SvcParams. Zonekeeper writes them to Cloudflare as data.value and compares them structurally: key order and quoting do not matter, list order does.",
+      "additionalProperties": false,
+      "properties": {
+        "mandatory": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Keys a client must understand to use the record."
+        },
+        "alpn": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "ALPN protocol IDs, in order of preference."
+        },
+        "no-default-alpn": {
+          "const": true
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "ipv4hint": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}$"
+          },
+          "description": "IPv4 address hints."
+        },
+        "ech": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+          "description": "ECHConfigList, base64."
+        },
+        "ipv6hint": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*$"
+          },
+          "description": "IPv6 address hints."
+        }
+      },
+      "patternProperties": {
+        "^key(?:[7-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$": {
+          "type": "string",
+          "description": "An unregistered key, as its raw presentation value."
+        }
+      }
     }
   }
 }

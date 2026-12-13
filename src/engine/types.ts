@@ -91,3 +91,14 @@ export function hasDrift(plan: Plan): boolean {
     (item) => item.action !== 'noop',
   );
 }
+
+/**
+ * The DNS operations the engine needs. `CloudflareDns` is the only
+ * implementation, and the only module that talks to Cloudflare.
+ */
+export interface DnsApi {
+  listRecords(): Promise<LiveRecord[]>;
+  createRecord(body: object): Promise<LiveRecord>;
+  updateRecord(id: string, body: object): Promise<LiveRecord>;
+  deleteRecord(id: string): Promise<void>;
+}

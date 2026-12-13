@@ -1,6 +1,6 @@
 {
   "name": "zonekeeper",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Cautious DNS-as-code for Cloudflare: a GitHub Action and CLI that cannot change a record you have not handed it.",
   "license": "MIT",
   "author": "Andrew Connell",

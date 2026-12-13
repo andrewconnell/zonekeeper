@@ -64,6 +64,7 @@ Tests gate pull requests (ADR [0006](adrs/0006-tests-gate-prs.md)). Every PR and
 | --- | --- | --- |
 | `test-package.yml` | `package-tests` | type-check, build, bin smoke test and `test:coverage` (100% floor) on Node 22.x and 24.x |
 | `test-scripts.yml` | `Run scripts/ unit tests` | `typecheck:scripts` and `test:scripts`: the repo guards and tooling tests |
+| `test-scripts.yml` | `Lint workflows with actionlint` | actionlint over `.github/workflows`, from a pinned, checksum-verified release |
 | `test-scripts.yml` | `Audit workflows with zizmor` | zizmor at medium severity and above |
 | `test-scripts.yml` | `Verify workflow lockfile` | `gh actions-lock --verify` |
 
@@ -170,6 +171,7 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
            "do_not_enforce_on_create": false,
            "required_status_checks": [
              { "context": "Run scripts/ unit tests" },
+             { "context": "Lint workflows with actionlint" },
              { "context": "Audit workflows with zizmor" },
              { "context": "Verify workflow lockfile" },
              { "context": "package-tests" }

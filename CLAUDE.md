@@ -79,7 +79,7 @@ Config lives in `release-please-config.json` + `.release-please-manifest.json`, 
 
 > See [`docs/build-code-release.md`](docs/build-code-release.md) for the flow as a diagram and the runbook.
 
-GitHub Actions tests every PR and every push to `main` (ADR [0006](docs/adrs/0006-tests-gate-prs.md)). `test-package.yml` type-checks, builds and coverage-tests the package on Node 22 and 24 (the CLI's `engines` floor and the Action's `node24` runtime); its `package-tests` job is the one stable check name the ruleset requires. `test-scripts.yml` runs the guards, zizmor and the lockfile check.
+GitHub Actions tests every PR and every push to `main` (ADR [0006](docs/adrs/0006-tests-gate-prs.md)). `test-package.yml` type-checks, builds and coverage-tests the package on Node 22 and 24 (the CLI's `engines` floor and the Action's `node24` runtime); its `package-tests` job is the one stable check name the ruleset requires. `test-scripts.yml` runs the guards, actionlint, zizmor and the lockfile check.
 
 ### Action pins
 

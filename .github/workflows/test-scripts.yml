@@ -56,6 +56,43 @@ jobs:
       - name: 🧪  Run scripts/ unit tests
         run: npm run test:scripts
 
+  # actionlint in CI, so a workflow syntax or type error fails the PR
+  # rather than the first run of the broken workflow. Downloads a
+  # pinned release and checks its SHA-256 before running it (no
+  # third-party action, so nothing to lock), then runs the same npm
+  # script as a laptop, so the flags live in package.json alone.
+  # scripts/actionlint-ci.test.mts keeps this job and the ruleset in
+  # step. Bump ACTIONLINT_VERSION and ACTIONLINT_SHA256 together, from
+  # the release's actionlint_<version>_checksums.txt.
+  actionlint:
+    name: Lint workflows with actionlint
+    runs-on: ubuntu-latest
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    concurrency:
+      group: ${{ github.workflow }}-actionlint-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout repo codebase
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ⬇️  Download and verify actionlint
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/actionlint" actionlint
+          echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
+
+      - name: 🔎  Run actionlint
+        run: npm run lint:workflows
+
   # Security audit of every workflow, composite action and
   # dependabot.yml (ADR 0007). Complements `npm run lint:workflows`
   # (actionlint), which checks syntax and types only. Suppressions live

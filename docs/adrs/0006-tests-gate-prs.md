@@ -21,7 +21,7 @@ A change must not reach `main`, and so a release, without passing the package te
 ### Goals
 
 1. Every PR runs the package tests with a coverage floor, on every supported Node line.
-1. Every PR runs the guards, zizmor and the lockfile check.
+1. Every PR runs the guards, actionlint, zizmor and the lockfile check.
 1. The ruleset requires check names that are always reported.
 
 ### Constraints & Considerations
@@ -33,8 +33,8 @@ A change must not reach `main`, and so a release, without passing the package te
 
 **Option 1: two unfiltered PR workflows with stable roll-up names (chosen).**
 
-- Summary: `test-package.yml` runs a Node 22/24 matrix and a `package-tests` roll-up; `test-scripts.yml` runs the guards, zizmor and the lockfile check.
-- Pros: four stable check names; nothing merges untested.
+- Summary: `test-package.yml` runs a Node 22/24 matrix and a `package-tests` roll-up; `test-scripts.yml` runs the guards, actionlint, zizmor and the lockfile check.
+- Pros: five stable check names; nothing merges untested.
 - Cons: every PR pays for the full run, which is small for one package.
 
 **Option 2: path-filtered test workflows.**
@@ -54,7 +54,7 @@ A change must not reach `main`, and so a release, without passing the package te
 | Implementation Outline | `test-package.yml` (`typecheck`, `build`, bin smoke test, `test:coverage` at 100% on Node 22.x and 24.x, roll-up `package-tests`), `test-scripts.yml`, the `Lockdown main` ruleset |
 | Approval | 2026-12-12 |
 
-The required checks, matched by job display name: `Run scripts/ unit tests`, `Audit workflows with zizmor`, `Verify workflow lockfile`, `package-tests`. Pushes to `main` run the same workflows, `test-package.yml` path-filtered to the package's inputs.
+The required checks, matched by job display name: `Run scripts/ unit tests`, `Lint workflows with actionlint`, `Audit workflows with zizmor`, `Verify workflow lockfile`, `package-tests`. Pushes to `main` run the same workflows, `test-package.yml` path-filtered to the package's inputs.
 
 ## Consequences
 

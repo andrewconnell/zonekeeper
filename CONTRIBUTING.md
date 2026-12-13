@@ -42,6 +42,7 @@ npm run lint:workflows:security  # zizmor
 | `typescript-only.mts` | a tracked `.js`, `.mjs`, `.cjs` or `.jsx` file is not on the allowlist |
 | `settings-names.test.mts` | a repo variable or secret breaks the [naming rules](docs/ci-naming-conventions.md) or the registry |
 | `no-zone-ids.mts` | a tracked text file holds a 32-hex token (a Cloudflare zone or account id) other than the placeholder `0123456789abcdef0123456789abcdef` |
+| `actionlint-ci.test.mts` | `test-scripts.yml` loses its checksum-verified actionlint job, or the ruleset runbook stops requiring it |
 | `package-contents.test.mts` | the npm tarball is missing the built bin or its shebang, or ships `src/`, `test/`, `scripts/` or `docs/` |
 | `which-units.mts` | the release config points at a path that does not exist (`--check-paths`) |
 | `release-title-pattern.test.mts` | the release PR title pattern cannot round-trip through release-please's parser |

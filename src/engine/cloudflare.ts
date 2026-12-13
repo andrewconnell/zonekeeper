@@ -137,6 +137,21 @@ export class CloudflareDns implements DnsApi {
     return response.result;
   }
 
+  /**
+   * The zone's DNSSEC status (`active`, `pending`, `disabled`, ...). A
+   * token that may not read it gets `unreadable`, so the plan still runs
+   * and says so; any other failure throws.
+   */
+  async dnssecStatus(): Promise<string> {
+    try {
+      const { result } = await request<{ status: string }>(this.token, this.fetchImpl, `/zones/${this.zoneId}/dnssec`);
+      return result.status;
+    } catch (error) {
+      if ((error as Error).message.startsWith('Cloudflare API 403:')) return 'unreadable';
+      throw error;
+    }
+  }
+
   async deleteRecord(id: string): Promise<void> {
     await request<{ id: string }>(this.token, this.fetchImpl, `/zones/${this.zoneId}/dns_records/${id}`, {
       method: 'DELETE',

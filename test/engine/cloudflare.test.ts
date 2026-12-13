@@ -151,3 +151,28 @@ describe('CloudflareDns writes', () => {
     expect(init.method).toBe('DELETE');
   });
 });
+
+describe('CloudflareDns.dnssecStatus', () => {
+  it("GETs the zone's DNSSEC details and returns the status", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ success: true, errors: [], result: { status: 'active' } }));
+    const api = new CloudflareDns(ZONE, 'tok', fetchImpl as unknown as typeof fetch);
+    expect(await api.dnssecStatus()).toBe('active');
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(new RegExp(`/zones/${ZONE}/dnssec$`));
+    expect(init.method).toBeUndefined();
+  });
+
+  it('reports unreadable when the token may not read DNSSEC, rather than failing the plan', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ success: false, errors: [{ code: 9109, message: 'Unauthorized to access requested resource' }] }, 403),
+    );
+    const api = new CloudflareDns(ZONE, 'tok', fetchImpl as unknown as typeof fetch);
+    expect(await api.dnssecStatus()).toBe('unreadable');
+  });
+
+  it('still fails on any other error', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ success: false, errors: [{ code: 1000, message: 'boom' }] }, 500));
+    const api = new CloudflareDns(ZONE, 'tok', fetchImpl as unknown as typeof fetch);
+    await expect(api.dnssecStatus()).rejects.toThrow('Cloudflare API 500: 1000: boom');
+  });
+});

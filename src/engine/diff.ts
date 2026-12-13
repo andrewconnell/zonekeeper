@@ -4,6 +4,11 @@ import type { DeclaredRecord, LiveRecord, Plan, PlanItem, ZoneFile } from './typ
 const groupKey = (type: string, name: string) => `${type}|${name}`;
 const label = (type: string, name: string, zone: string) => `${type} ${shortName(name, zone)}`;
 
+/** Records Cloudflare owns, such as Workers custom domains: read-only in the API. */
+export function isCloudflareOwned(record: LiveRecord): boolean {
+  return record.locked === true || record.meta?.read_only === true;
+}
+
 function bucketFor(plan: Plan, record: DeclaredRecord): PlanItem[] {
   return record.managed ? plan.managed : plan.protected;
 }
@@ -20,8 +25,23 @@ function bucketFor(plan: Plan, record: DeclaredRecord): PlanItem[] {
  * not explicitly declared `state: absent` and `managed: true`. Undeclared live
  * records land in their own bucket, which apply() never acts on.
  */
-export function buildPlan(zone: ZoneFile, live: LiveRecord[]): Plan {
-  const plan: Plan = { managed: [], protected: [], undeclared: [] };
+export function buildPlan(zone: ZoneFile, allLive: LiveRecord[]): Plan {
+  const plan: Plan = { managed: [], protected: [], undeclared: [], cloudflareOwned: [], warnings: [] };
+
+  // Cloudflare-owned records take no part in matching: they are listed
+  // once as information, and a declaration aimed at one is skipped.
+  const owned = new Set<string>();
+  for (const record of allLive.filter(isCloudflareOwned)) {
+    owned.add(groupKey(record.type, record.name));
+    plan.cloudflareOwned!.push({
+      action: 'noop',
+      managed: false,
+      key: label(record.type, record.name, zone.zone),
+      live: record,
+      reason: 'Cloudflare owns this record (read-only)',
+    });
+  }
+  const live = allLive.filter((record) => !isCloudflareOwned(record));
 
   const liveByGroup = new Map<string, LiveRecord[]>();
   for (const record of live) {
@@ -39,6 +59,13 @@ export function buildPlan(zone: ZoneFile, live: LiveRecord[]): Plan {
   const claimed = new Set<string>();
 
   for (const [key, declaredGroup] of declaredByGroup) {
+    if (owned.has(key)) {
+      const [type, name] = key.split('|') as [string, string];
+      plan.warnings!.push(
+        `${label(type, name, zone.zone)}: Cloudflare owns this record (read-only), so Zonekeeper ignores its declaration; remove it from the zone file`,
+      );
+      continue;
+    }
     const liveGroup = liveByGroup.get(key) ?? [];
     const unambiguous = declaredGroup.length <= 1 && liveGroup.length <= 1;
 

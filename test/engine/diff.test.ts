@@ -184,3 +184,37 @@ describe('buildPlan — SVCB and HTTPS params', () => {
     expect(buildPlan(zoneWith([declared]), [live]).managed[0]!.action).toBe('noop');
   });
 });
+
+describe('buildPlan — Cloudflare-owned records', () => {
+  const workerDomain = (over: Partial<LiveRecord> = {}): LiveRecord =>
+    liveA({ id: 'cf1', name: 'api.example.com', meta: { read_only: true }, ...over });
+
+  it('lists a read-only live record as Cloudflare-owned, never as undeclared drift', () => {
+    const plan = buildPlan(zoneWith([]), [workerDomain()]);
+    expect(plan.undeclared).toEqual([]);
+    expect(plan.cloudflareOwned).toEqual([
+      { action: 'noop', managed: false, key: 'A api', live: workerDomain(), reason: 'Cloudflare owns this record (read-only)' },
+    ]);
+    expect(hasDrift(plan)).toBe(false);
+  });
+
+  it('treats a locked record the same way', () => {
+    const plan = buildPlan(zoneWith([]), [workerDomain({ meta: undefined, locked: true })]);
+    expect(plan.cloudflareOwned!.map((item) => item.key)).toEqual(['A api']);
+  });
+
+  it('skips a declaration that targets a Cloudflare-owned record, with a warning, instead of planning a write', () => {
+    const plan = buildPlan(zoneWith([declaredA({ name: 'api', content: '192.0.2.9' })]), [workerDomain()]);
+    expect(plan.managed).toEqual([]);
+    expect(plan.warnings).toEqual([
+      'A api: Cloudflare owns this record (read-only), so Zonekeeper ignores its declaration; remove it from the zone file',
+    ]);
+  });
+
+  it('starts with no warnings and no DNSSEC status', () => {
+    const plan = buildPlan(zoneWith([declaredA()]), [liveA()]);
+    expect(plan.warnings).toEqual([]);
+    expect(plan.cloudflareOwned).toEqual([]);
+    expect(plan.dnssec).toBeUndefined();
+  });
+});

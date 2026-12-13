@@ -131,7 +131,7 @@ export class CloudflareDns implements DnsApi {
 
   async updateRecord(id: string, body: object): Promise<LiveRecord> {
     const response = await request<LiveRecord>(this.token, this.fetchImpl, `/zones/${this.zoneId}/dns_records/${id}`, {
-      method: 'PUT',
+      method: 'PATCH',
       body: JSON.stringify(body),
     });
     return response.result;

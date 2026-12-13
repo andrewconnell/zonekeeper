@@ -57,6 +57,22 @@ describe('buildPlan — managed records', () => {
     expect(plan.managed[0].fields).toEqual(['comment']);
   });
 
+  it('leaves a live comment alone when the declaration has none', () => {
+    const plan = buildPlan(zoneWith([declaredA()]), [liveA({ comment: 'set in the dashboard' })]);
+    expect(plan.managed[0].action).toBe('noop');
+  });
+
+  it('manages comment: "" as empty, so a live comment is a difference', () => {
+    const plan = buildPlan(zoneWith([declaredA({ comment: '' })]), [liveA({ comment: 'set in the dashboard' })]);
+    expect(plan.managed[0].action).toBe('update');
+    expect(plan.managed[0].fields).toEqual(['comment']);
+  });
+
+  it('treats comment: "" as matching a live record with no comment', () => {
+    const plan = buildPlan(zoneWith([declaredA({ comment: '' })]), [liveA({ comment: null })]);
+    expect(plan.managed[0].action).toBe('noop');
+  });
+
   it('reports delete for state: absent when the record still exists', () => {
     const plan = buildPlan(zoneWith([declaredA({ state: 'absent' })]), [liveA()]);
     expect(plan.managed[0].action).toBe('delete');

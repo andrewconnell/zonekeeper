@@ -125,7 +125,7 @@ describe('CloudflareDns writes', () => {
     expect(JSON.parse(init.body as string).type).toBe('A');
   });
 
-  it('PUTs on update, addressing the record id', async () => {
+  it('PATCHes on update, addressing the record id', async () => {
     const fetchImpl = vi.fn(async () =>
       jsonResponse({ success: true, errors: [], result: record('r1', 'x.example.com') }),
     );
@@ -135,7 +135,7 @@ describe('CloudflareDns writes', () => {
 
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain('/dns_records/r1');
-    expect(init.method).toBe('PUT');
+    expect(init.method).toBe('PATCH');
   });
 
   it('DELETEs on delete', async () => {

@@ -70,11 +70,15 @@ describe('toApiBody tags', () => {
 });
 
 describe('toApiBody defaults', () => {
-  it('sends auto ttl, an empty comment and proxied false when they are omitted', () => {
+  it('sends auto ttl and proxied false when they are omitted, and no comment', () => {
     const body = toApiBody(declared({ proxied: undefined }), ZONE) as Record<string, unknown>;
     expect(body.ttl).toBe(1);
-    expect(body.comment).toBe('');
     expect(body.proxied).toBe(false);
+    expect(body).not.toHaveProperty('comment');
+  });
+
+  it('sends comment: "" so an empty comment is managed', () => {
+    expect(toApiBody(declared({ comment: '' }), ZONE)).toHaveProperty('comment', '');
   });
 
   it('sends priority 0 for an MX that omits it, and empty content when there is none', () => {
@@ -190,17 +194,26 @@ describe('applyPlan', () => {
     expect(api.deleteRecord).not.toHaveBeenCalled();
   });
 
-  it('sends back the live tags on an update when the declaration has none, so PUT does not clear them', async () => {
+  it('updates with only the declared fields, leaving comment and tags alone when undeclared', async () => {
     const api = fakeApi();
     const plan: Plan = {
       managed: [
-        { action: 'update', managed: true, key: 'A www', declared: declared(), live: { id: 'r1', tags: ['owner:web'] } as never },
+        {
+          action: 'update',
+          managed: true,
+          key: 'A www',
+          declared: declared(),
+          live: { id: 'r1', comment: 'set in the dashboard', tags: ['owner:web'] } as never,
+        },
       ],
       protected: [],
       undeclared: [],
     };
     await applyPlan(plan, api, ZONE);
-    expect(api.updateRecord.mock.calls[0]![1]).toMatchObject({ tags: ['owner:web'] });
+    expect(api.updateRecord.mock.calls[0]).toEqual([
+      'r1',
+      { name: 'www.example.com', type: 'A', ttl: 1, content: '192.0.2.1', proxied: true },
+    ]);
   });
 
   it('sends the declared tags on an update, not the live ones', async () => {

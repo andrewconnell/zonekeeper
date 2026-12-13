@@ -215,6 +215,25 @@ describe('zonekeeper apply', () => {
     expect(zones[0]!.records.map((r) => r.name)).toContain('www.example.com');
   });
 
+  it('keeps a dashboard comment and tags the zone file does not declare', async () => {
+    const zones = inSync();
+    zones[0]!.records = zones[0]!.records.map((r) =>
+      r.id === 'www' ? { ...r, content: '192.0.2.99', comment: 'set in the dashboard', tags: ['owner:web'] } : r,
+    );
+    const cf = fakeCloudflare(zones);
+    const { code, out, err } = await call(['apply', 'example.com'], { env: TOKENS, fetch: cf.fetch });
+    expect(err).toBe('');
+    expect(code).toBe(0);
+    expect(out).toContain('✔ example.com: created 0, updated 1, deleted 0; post-apply verification clean\n');
+    const www = zones[0]!.records.find((r) => r.id === 'www')!;
+    expect(www.content).toBe('192.0.2.1');
+    expect(www.comment).toBe('set in the dashboard');
+    expect(www.tags).toEqual(['owner:web']);
+    expect(cf.calls.filter((c) => c.method === 'PATCH').map((c) => c.path)).toEqual([
+      `/zones/${ID_COM}/dns_records/www`,
+    ]);
+  });
+
   it('stops at the first zone that fails and leaves the rest alone', async () => {
     const zones = inSync();
     zones[0]!.records = zones[0]!.records.filter((r) => r.id !== 'www');

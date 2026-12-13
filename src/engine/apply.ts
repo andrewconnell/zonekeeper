@@ -9,14 +9,20 @@ export interface ApplyResult {
 
 const PROXIABLE = new Set(['A', 'AAAA', 'CNAME']);
 
-/** Map a declared record onto a Cloudflare DNS API request body. */
+/**
+ * Map a declared record onto a Cloudflare DNS API request body: the
+ * record's identity and its declared fields. `comment` and `tags` are
+ * sent only when declared, so an update (a PATCH) leaves undeclared ones
+ * as they are. `ttl` and `proxied` always carry their defaults, because
+ * they change how the record is served.
+ */
 export function toApiBody(record: DeclaredRecord, zone: string): object {
   const body: Record<string, unknown> = {
     name: fqdn(record.name, zone),
     type: record.type,
     ttl: record.ttl ?? 1,
-    comment: record.comment ?? '',
   };
+  if (record.comment !== undefined) body.comment = record.comment;
   if (record.tags) body.tags = record.tags;
   if (record.data) body.data = record.data;
   else body.content = record.content ?? '';
@@ -50,12 +56,7 @@ export async function applyPlan(
 
   for (const item of of('update')) {
     if (!item.declared || !item.live) continue;
-    // PUT replaces the whole record. Until updates move to PATCH (#4), a
-    // declaration without tags sends the live ones back so the update
-    // does not clear tags the plan never mentioned.
-    const body = toApiBody(item.declared, zone) as Record<string, unknown>;
-    if (item.declared.tags === undefined && item.live.tags !== undefined) body.tags = item.live.tags;
-    await api.updateRecord(item.live.id, body);
+    await api.updateRecord(item.live.id, toApiBody(item.declared, zone));
     result.updated += 1;
   }
 

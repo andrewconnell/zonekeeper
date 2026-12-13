@@ -111,17 +111,17 @@ describe('canonicalisation', () => {
     // top-level field. toApiBody never sends the top-level one, so comparing it
     // would report a difference that no apply could ever resolve.
     const declared: DeclaredRecord = {
-      name: '_sip._tls',
+      name: '_sip._tcp',
       type: 'SRV',
-      data: { priority: 100, weight: 1, port: 443, target: 'sipdir.example.net' },
+      data: { priority: 100, weight: 1, port: 443, target: 'sip.example.net' },
       managed: true,
     };
     const live: LiveRecord = {
       id: 'r1',
-      name: '_sip._tls.example.com',
+      name: '_sip._tcp.example.com',
       type: 'SRV',
-      content: '1 443 sipdir.example.net',
-      data: { priority: 100, weight: 1, port: 443, target: 'sipdir.example.net' },
+      content: '1 443 sip.example.net',
+      data: { priority: 100, weight: 1, port: 443, target: 'sip.example.net' },
       priority: 100,
       ttl: 1,
       comment: null,
@@ -155,15 +155,15 @@ describe('canonicalisation', () => {
 
   it('serialises SRV data deterministically regardless of key order', () => {
     const a: DeclaredRecord = {
-      name: '_sip._tls',
+      name: '_sip._tcp',
       type: 'SRV',
-      data: { priority: 1, weight: 1, port: 443, target: 'sipdir.example.net' },
+      data: { priority: 1, weight: 1, port: 443, target: 'sip.example.net' },
       managed: true,
     };
     const b: DeclaredRecord = {
-      name: '_sip._tls',
+      name: '_sip._tcp',
       type: 'SRV',
-      data: { target: 'sipdir.example.net', port: 443, weight: 1, priority: 1 },
+      data: { target: 'sip.example.net', port: 443, weight: 1, priority: 1 },
       managed: true,
     };
     expect(canonicalDeclared(a, ZONE).payload).toBe(canonicalDeclared(b, ZONE).payload);
@@ -196,5 +196,25 @@ describe('canonicalisation', () => {
     const declared: DeclaredRecord = { name: 'x', type: 'A', content: '192.0.2.1', proxied: false, ttl: 300, managed: true };
     const live: LiveRecord = { id: 'r1', name: 'x.example.com', type: 'A', content: '192.0.2.1', proxied: true, ttl: 1, comment: null };
     expect(changedFields(canonicalDeclared(declared, ZONE), canonicalLive(live, ZONE))).toEqual(['proxied', 'ttl']);
+  });
+
+  it('ignores the mirrored top-level priority on SVCB too', () => {
+    const declared: DeclaredRecord = {
+      name: '_index._agents',
+      type: 'SVCB',
+      data: { priority: 1, target: 'www.example.com.', value: 'alpn="h2,h3" port="443"' },
+      managed: true,
+    };
+    const live: LiveRecord = {
+      id: 'r1',
+      name: '_index._agents.example.com',
+      type: 'SVCB',
+      content: '1 www.example.com. alpn="h2,h3" port="443"',
+      data: { priority: 1, target: 'www.example.com.', value: 'alpn="h2,h3" port="443"' },
+      priority: 1,
+      ttl: 1,
+      comment: null,
+    };
+    expect(changedFields(canonicalDeclared(declared, ZONE), canonicalLive(live, ZONE))).toEqual([]);
   });
 });

@@ -21,11 +21,11 @@ records:
     managed: false
     protected: production mail delivery — MX
 
-  - name: _sip._tls
+  - name: _sip._tcp
     type: SRV
     data:
       priority: 1
       weight: 1
       port: 443
-      target: sipdir.example.net
+      target: sip.example.net
     managed: true

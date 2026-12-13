@@ -46,14 +46,14 @@ describe('toApiBody', () => {
 
   it('carries data for SRV and omits content', () => {
     const record = declared({
-      name: '_sip._tls',
+      name: '_sip._tcp',
       type: 'SRV',
       content: undefined,
       proxied: undefined,
-      data: { priority: 1, weight: 1, port: 443, target: 'sipdir.example.net' },
+      data: { priority: 1, weight: 1, port: 443, target: 'sip.example.net' },
     });
     const body = toApiBody(record, ZONE) as Record<string, unknown>;
-    expect(body.data).toEqual({ priority: 1, weight: 1, port: 443, target: 'sipdir.example.net' });
+    expect(body.data).toEqual({ priority: 1, weight: 1, port: 443, target: 'sip.example.net' });
     expect(body).not.toHaveProperty('content');
   });
 });

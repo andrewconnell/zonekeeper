@@ -17,7 +17,7 @@ describe('type surface', () => {
     const record: DeclaredRecord = {
       name: '@',
       type: 'MX',
-      content: 'example-com.mail.protection.outlook.com',
+      content: 'mail.example.net',
       priority: 0,
       managed: false,
       protected: 'production mail delivery — MX',

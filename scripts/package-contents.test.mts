@@ -30,6 +30,9 @@ test('the npm tarball ships the built bin and nothing from the source tree', () 
     'dist/cli/bin.js',
     'dist/cli/main.js',
     'dist/version.js',
+    'dist/engine/diff.js',
+    'dist/engine/validate.js',
+    'schema/zone.schema.json',
     'package.json',
     'README.md',
     'LICENSE',
@@ -44,4 +47,14 @@ test('the npm tarball ships the built bin and nothing from the source tree', () 
     readFileSync(join(REPO_ROOT, 'dist/cli/bin.js'), 'utf8'),
     /^#!\/usr\/bin\/env node\n/,
   );
+});
+
+test('the built bin finds the schema it ships with', () => {
+  execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' });
+  const out = execFileSync(
+    process.execPath,
+    ['dist/cli/bin.js', 'validate', 'test/fixtures/valid-zone.yaml'],
+    { cwd: REPO_ROOT, encoding: 'utf8' },
+  );
+  assert.equal(out, '✔ test/fixtures/valid-zone.yaml is valid\n');
 });

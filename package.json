@@ -24,7 +24,8 @@
     "zonekeeper": "dist/cli/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "schema"
   ],
   "engines": {
     "node": ">=22.18.0 <23 || >=24.2.0"

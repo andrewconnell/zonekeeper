@@ -31,15 +31,18 @@ Repo tooling is TypeScript run directly by Node type stripping: `node scripts/fo
 ## Repo Structure
 
 ```text
-src/               the engine, the CLI (src/cli/) and, from #9, the Action
-test/              Vitest tests for src/
+src/engine/        the engine: zone file loading and validation, diff, apply, plan rendering
+src/engine/cloudflare.ts  the only module that calls the Cloudflare API
+src/cli/           the zonekeeper CLI; from #9, src/ also holds the Action
+schema/            the zone file JSON Schema, shipped in the npm package
+test/              Vitest tests for src/, with example.com fixtures in test/fixtures/
 scripts/           repo tooling and guard tests (.mts)
 docs/              documentation, specs, and ADRs (docs/adrs/)
 .github/           workflows and composite actions
 .claude/           Claude Code settings, rules, and commands
 ```
 
-Later issues add `action.yml` (#9), `schema/` (the zone file JSON Schema) and `examples/` (a sample zone file and the generated workflow).
+Later issues add `action.yml` (#9) and `examples/` (a sample zone file and the generated workflow).
 
 ## Rules
 

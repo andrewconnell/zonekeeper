@@ -1,0 +1,57 @@
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { loadZoneFile, type LoadedZone } from '../../src/engine/zone-file.ts';
+
+const fixture = (name: string) => join(import.meta.dirname, '..', 'fixtures', name);
+
+function load(name: string): LoadedZone {
+  const result = loadZoneFile(fixture(name));
+  if (!result.ok) throw new Error(`expected ${name} to parse`);
+  return result.zone;
+}
+
+describe('loadZoneFile', () => {
+  it('parses a valid zone file', () => {
+    const zone = load('valid-zone.yaml');
+    const data = zone.data as { zone: string; records: unknown[] };
+    expect(zone.file).toBe(fixture('valid-zone.yaml'));
+    expect(data.zone).toBe('example.com');
+    expect(data.records).toHaveLength(4);
+  });
+
+  it('throws a useful error when the file is missing', () => {
+    expect(() => loadZoneFile(fixture('nope.yaml'))).toThrow(/nope\.yaml/);
+  });
+
+  it('reports a YAML syntax error with its line and column, not a stack trace', () => {
+    const result = loadZoneFile(fixture('bad-yaml.yaml'));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.diagnostics[0]).toEqual({
+      file: fixture('bad-yaml.yaml'),
+      line: 5,
+      column: 11,
+      message: 'Nested mappings are not allowed in compact mappings',
+    });
+  });
+});
+
+describe('LoadedZone.locate', () => {
+  const zone = load('invalid-zone.yaml');
+
+  it('finds a scalar value', () => {
+    expect(zone.locate(['zoneId'])).toEqual({ line: 2, column: 9 });
+  });
+
+  it('finds a record by index', () => {
+    expect(zone.locate(['records', 1])).toEqual({ line: 9, column: 5 });
+  });
+
+  it('falls back to the nearest existing ancestor for a missing key', () => {
+    expect(zone.locate(['records', 0, 'priority'])).toEqual({ line: 4, column: 5 });
+  });
+
+  it('falls back to the document for a path that does not exist at all', () => {
+    expect(zone.locate(['nope', 3])).toEqual({ line: 1, column: 1 });
+  });
+});

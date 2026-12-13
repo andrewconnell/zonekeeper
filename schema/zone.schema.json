@@ -1,0 +1,224 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/andrewconnell/zonekeeper/v1/schema/zone.schema.json",
+  "title": "Zonekeeper zone file",
+  "description": "Declarative state for one Cloudflare zone. Each record carries a managed flag: true means Zonekeeper applies it, false means Zonekeeper reports differences and never writes.",
+  "type": "object",
+  "required": [
+    "zone",
+    "zoneId",
+    "records"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "zone": {
+      "type": "string",
+      "minLength": 1
+    },
+    "zoneId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/record"
+      }
+    }
+  },
+  "definitions": {
+    "record": {
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "managed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "A",
+            "AAAA",
+            "CNAME",
+            "MX",
+            "TXT",
+            "SRV",
+            "SVCB",
+            "HTTPS",
+            "CAA",
+            "NS"
+          ]
+        },
+        "content": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "proxied": {
+          "type": "boolean"
+        },
+        "ttl": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "comment": {
+          "type": "string"
+        },
+        "managed": {
+          "type": "boolean"
+        },
+        "protected": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "present",
+            "absent"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "managed": {
+                "const": false
+              }
+            },
+            "required": [
+              "managed"
+            ]
+          },
+          "then": {
+            "required": [
+              "protected"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "managed": {
+                "const": true
+              }
+            },
+            "required": [
+              "managed"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "protected"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "MX"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "content",
+              "priority"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "SRV",
+                  "SVCB",
+                  "HTTPS",
+                  "CAA"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "data"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "A",
+                  "AAAA",
+                  "CNAME",
+                  "TXT",
+                  "NS"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "content"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "proxied"
+            ]
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "A",
+                  "AAAA",
+                  "CNAME"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

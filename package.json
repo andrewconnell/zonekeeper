@@ -38,7 +38,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "typecheck:scripts": "tsc -p tsconfig.scripts.json",
+    "test:scripts": "node --test scripts/*.test.mts scripts/settings-names/*.test.mts",
+    "lint:workflows": "actionlint -shellcheck= -ignore 'constant expression \"false\" in condition'",
+    "lint:workflows:security": "uvx zizmor@1.32.0 --min-severity medium .",
+    "actions:lock": "gh actions-lock --no-narrow --ignore-local-actions",
+    "actions:lock:verify": "gh actions-lock --no-narrow --ignore-local-actions --verify"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

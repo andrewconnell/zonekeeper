@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in Zonekeeper does not work as expected
+labels: [type:bug]
+
+body:
+- type: textarea
+  id: what-happened
+  attributes:
+    label: What happened
+    description: What you saw. Paste error messages, status codes or log lines as text, not screenshots.
+  validations:
+    required: true
+
+- type: textarea
+  id: expected
+  attributes:
+    label: Expected behavior
+    description: What you expected to happen instead.
+  validations:
+    required: true
+
+- type: textarea
+  id: steps
+  attributes:
+    label: Steps to reproduce
+    description: The smallest set of steps that shows the problem. Use `example.com`-style names. Leave out real zone names, zone ids and tokens.
+    value: |
+      1. 
+      1. 
+      1. 
+  validations:
+    required: true
+
+- type: input
+  id: version
+  attributes:
+    label: Version
+    description: The Zonekeeper release you run (the Action's `vX.Y.Z` tag or the npm version), or a commit SHA.
+    placeholder: v0.1.0
+  validations:
+    required: true
+
+- type: dropdown
+  id: surface
+  attributes:
+    label: How you run Zonekeeper
+    description: Where the problem shows up.
+    options:
+      - The GitHub Action
+      - The CLI (npx or an installed package)
+      - Both
+  validations:
+    required: true

@@ -1,0 +1,56 @@
+{
+  "name": "zonekeeper",
+  "version": "0.0.1",
+  "description": "Cautious DNS-as-code for Cloudflare: a GitHub Action and CLI that cannot change a record you have not handed it.",
+  "license": "MIT",
+  "author": "Andrew Connell",
+  "homepage": "https://github.com/andrewconnell/zonekeeper#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andrewconnell/zonekeeper.git"
+  },
+  "bugs": {
+    "url": "https://github.com/andrewconnell/zonekeeper/issues"
+  },
+  "keywords": [
+    "cloudflare",
+    "dns",
+    "dns-as-code",
+    "github-action",
+    "gitops"
+  ],
+  "type": "module",
+  "bin": {
+    "zonekeeper": "dist/cli/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18.0 <23 || >=24.2.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "prepublishOnly": "npm run build",
+    "typecheck:scripts": "tsc -p tsconfig.scripts.json",
+    "test:scripts": "node --test scripts/*.test.mts scripts/settings-names/*.test.mts",
+    "lint:workflows": "actionlint -shellcheck= -ignore 'constant expression \"false\" in condition'",
+    "lint:workflows:security": "uvx zizmor@1.32.0 --min-severity medium .",
+    "actions:lock": "gh actions-lock --no-narrow --ignore-local-actions",
+    "actions:lock:verify": "gh actions-lock --no-narrow --ignore-local-actions --verify"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "js-yaml": "^5.6.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+// Guard for what `npm publish` ships. The tarball is whatever
+// package.json's `files` and `bin` say, and nothing else checks it
+// before a release: a missing bin, a bin without its shebang, or
+// sources and tooling leaking into the package would all publish
+// cleanly. Builds first, then asks npm for the file list.
+
+const REPO_ROOT = resolve(import.meta.dirname, '..');
+
+interface PackEntry {
+  files: { path: string }[];
+}
+
+test('the npm tarball ships the built bin and nothing from the source tree', () => {
+  execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' });
+  const [pack] = JSON.parse(
+    execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+    }),
+  ) as PackEntry[];
+  const paths = pack!.files.map((f) => f.path);
+
+  for (const p of [
+    'dist/cli/bin.js',
+    'dist/cli/main.js',
+    'dist/version.js',
+    'package.json',
+    'README.md',
+    'LICENSE',
+  ]) {
+    assert.ok(paths.includes(p), `tarball is missing ${p}`);
+  }
+  assert.deepEqual(
+    paths.filter((p) => /^(src|test|scripts|docs|\.github|\.claude)\//.test(p)),
+    [],
+  );
+  assert.match(
+    readFileSync(join(REPO_ROOT, 'dist/cli/bin.js'), 'utf8'),
+    /^#!\/usr\/bin\/env node\n/,
+  );
+});

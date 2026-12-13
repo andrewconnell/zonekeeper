@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/andrewconnell/zonekeeper/compare/v0.3.0...v0.4.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* structured SVCB and HTTPS params (PR #22)
+
+### Features
+
+* structured SVCB and HTTPS params (PR [#22](https://github.com/andrewconnell/zonekeeper/issues/22)) ([2e2248d](https://github.com/andrewconnell/zonekeeper/commit/2e2248d6530cacc263ad17ea05c514ed083c6a31)), closes [#5](https://github.com/andrewconnell/zonekeeper/issues/5)
+
 ## [0.3.0](https://github.com/andrewconnell/zonekeeper/compare/v0.2.0...v0.3.0) (2026-12-13)
 
 

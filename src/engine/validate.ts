@@ -41,16 +41,18 @@ function dotted(path: readonly PathSegment[]): string {
 
 // Errors from the schema's if/then rules arrive as "must NOT be valid"
 // or as a bare enum failure on a legal value. Say what the rule means.
+// Keyed on the path inside the record definition: ajv reports it from
+// the record or from the root depending on how it compiles the $refs.
 const RULES: Record<string, string> = {
-  '#/definitions/record/allOf/1/then/not': 'a managed record must not carry a protected reason',
-  '#/definitions/record/allOf/5/then/properties/type/enum':
-    'proxied is valid only on A, AAAA and CNAME records',
-  '#/definitions/record/allOf/6/then/not': 'state: absent is valid only on a managed record',
+  'allOf/1/then/not': 'a managed record must not carry a protected reason',
+  'allOf/5/then/properties/type/enum': 'proxied is valid only on A, AAAA and CNAME records',
+  'allOf/6/then/not': 'state: absent is valid only on a managed record',
+  'allOf/7/else/properties/data/not': 'data.params is valid only on SVCB and HTTPS records',
 };
 
 function schemaProblem(error: ErrorObject): Problem {
   const at = segments(error.instancePath);
-  const rule = RULES[error.schemaPath];
+  const rule = RULES[error.schemaPath.replace(/^#\/(definitions\/record\/)?/, '')];
   if (rule !== undefined) {
     const record = at.slice(0, 2);
     return { path: record, message: `${dotted(record)}: ${rule}` };
@@ -145,6 +147,14 @@ export function checkInvariants(zone: ZoneFile): Problem[] {
     }
     if (record.data === undefined && (record.content ?? '').trim() === '') {
       at(index, `${record.type} ${record.name}: content must not be empty`);
+    }
+    // RFC 9460: an AliasMode record (priority 0) carries no SvcParams.
+    if (record.data?.priority === 0 && record.data.params !== undefined) {
+      problems.push({
+        path: ['records', index, 'data', 'params'],
+        atKey: true,
+        message: `${record.type} ${record.name}: priority 0 (AliasMode) takes no params; remove them or use a priority of 1 or more`,
+      });
     }
   }
 

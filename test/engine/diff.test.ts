@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildPlan } from '../../src/engine/diff.ts';
 import { hasDrift } from '../../src/engine/types.ts';
 import type { DeclaredRecord, LiveRecord, ZoneFile } from '../../src/engine/types.ts';
+import { agentsRecords } from '../fixtures/cloudflare/agents-records.ts';
 
 const ZONE = 'example.com';
 const zoneWith = (records: DeclaredRecord[]): ZoneFile => ({
@@ -149,5 +150,37 @@ describe('buildPlan — ambiguous (type, name) groups', () => {
     expect(actions).toEqual(['create', 'noop']);
     expect(plan.undeclared).toHaveLength(1);
     expect(plan.undeclared[0].live?.id).toBe('b');
+  });
+});
+
+describe('buildPlan — SVCB and HTTPS params', () => {
+  const agents = (params: Record<string, unknown>, priority = 1): DeclaredRecord =>
+    ({
+      name: '_index._agents',
+      type: 'SVCB',
+      data: { priority, target: 'www.example.com.', params },
+      managed: true,
+    }) as DeclaredRecord;
+
+  it("matches declared params against Cloudflare's API value for the _agents records", () => {
+    const plan = buildPlan(zoneWith([agents({ port: 443, alpn: ['h2', 'h3'] })]), [agentsRecords[0]!]);
+    expect(plan.managed[0]!.action).toBe('noop');
+  });
+
+  it('reports a reordered ALPN list as a content change', () => {
+    const plan = buildPlan(zoneWith([agents({ alpn: ['h3', 'h2'], port: 443 })]), [agentsRecords[0]!]);
+    expect(plan.managed[0]!.action).toBe('update');
+    expect(plan.managed[0]!.fields).toEqual(['content']);
+  });
+
+  it('reports a changed target or priority as a content change', () => {
+    const plan = buildPlan(zoneWith([agents({ alpn: ['h2', 'h3'], port: 443 }, 2)]), [agentsRecords[0]!]);
+    expect(plan.managed[0]!.fields).toEqual(['content']);
+  });
+
+  it('treats no params as an empty value, for HTTPS too', () => {
+    const declared = { name: '@', type: 'HTTPS', data: { priority: 0, target: 'cdn.example.net.' }, managed: true } as DeclaredRecord;
+    const live: LiveRecord = { ...agentsRecords[0]!, name: 'example.com', type: 'HTTPS', data: { priority: 0, target: 'cdn.example.net.', value: '' } };
+    expect(buildPlan(zoneWith([declared]), [live]).managed[0]!.action).toBe('noop');
   });
 });

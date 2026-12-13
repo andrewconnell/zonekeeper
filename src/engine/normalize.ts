@@ -1,3 +1,4 @@
+import { canonicalSvcParams, parseSvcParams, type SvcParams } from './svcb.ts';
 import type { DeclaredRecord, LiveRecord, RecordData, RecordType } from './types.ts';
 
 export interface Canonical {
@@ -55,8 +56,31 @@ function sortedTags(tags: readonly string[]): string {
   return JSON.stringify([...tags].sort());
 }
 
-function payloadOf(content: string | undefined, data: RecordData | undefined): string {
-  if (data && Object.keys(data).length > 0) return serialiseData(data);
+/** SVCB and HTTPS carry RFC 9460 SvcParams in `data`. */
+export function isServiceBinding(type: RecordType): boolean {
+  return type === 'SVCB' || type === 'HTTPS';
+}
+
+/**
+ * Declared SVCB/HTTPS data holds `params`; live data holds Cloudflare's
+ * `value` string. Both reduce to the same canonical params, so the diff
+ * compares structure, not formatting.
+ */
+function serviceBindingData(data: RecordData): RecordData {
+  const { params, value, ...rest } = data;
+  const parsed =
+    typeof params === 'object'
+      ? params
+      : typeof value === 'string'
+        ? parseSvcParams(value)
+        : ({} satisfies SvcParams);
+  return { ...rest, params: canonicalSvcParams(parsed) };
+}
+
+function payloadOf(type: RecordType, content: string | undefined, data: RecordData | undefined): string {
+  if (data && Object.keys(data).length > 0) {
+    return serialiseData(isServiceBinding(type) ? serviceBindingData(data) : data);
+  }
   return unquote(content ?? '');
 }
 
@@ -64,7 +88,7 @@ export function canonicalDeclared(record: DeclaredRecord, zone: string): Canonic
   return {
     name: fqdn(record.name, zone),
     type: record.type,
-    payload: payloadOf(record.content, record.data),
+    payload: payloadOf(record.type, record.content, record.data),
     proxied: record.proxied ?? false,
     ttl: record.ttl ?? 1,
     comment: record.comment?.trim(),
@@ -78,7 +102,7 @@ export function canonicalLive(record: LiveRecord, zone: string): Canonical {
   return {
     name: fqdn(record.name, zone),
     type: record.type,
-    payload: payloadOf(record.content, record.data),
+    payload: payloadOf(record.type, record.content, record.data),
     proxied: record.proxied ?? false,
     ttl: record.ttl ?? 1,
     comment: (record.comment ?? '').trim(),

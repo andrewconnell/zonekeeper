@@ -44,6 +44,25 @@ describe('toApiBody', () => {
     expect(body).not.toHaveProperty('proxied');
   });
 
+  it('renders SVCB and HTTPS params into the value Cloudflare holds', () => {
+    for (const type of ['SVCB', 'HTTPS'] as const) {
+      const record = declared({
+        name: '_index._agents',
+        type,
+        content: undefined,
+        proxied: undefined,
+        data: { priority: 1, target: 'www.example.com.', params: { alpn: ['h2', 'h3'], port: 443 } },
+      });
+      const body = toApiBody(record, ZONE) as Record<string, unknown>;
+      expect(body.data).toEqual({ priority: 1, target: 'www.example.com.', value: 'alpn="\\"h2,h3\\"" port="443"' });
+    }
+  });
+
+  it('sends an empty value for an AliasMode record with no params', () => {
+    const record = declared({ name: '@', type: 'HTTPS', content: undefined, proxied: undefined, data: { priority: 0, target: 'cdn.example.net.' } });
+    expect((toApiBody(record, ZONE) as { data: unknown }).data).toEqual({ priority: 0, target: 'cdn.example.net.', value: '' });
+  });
+
   it('carries data for SRV and omits content', () => {
     const record = declared({
       name: '_sip._tcp',

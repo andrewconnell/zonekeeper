@@ -47,6 +47,20 @@ records:
 
 - **Names** are lowercase, `@` for the apex, otherwise relative to the zone.
 - **Types:** A, AAAA, CNAME, MX, TXT, SRV, SVCB, HTTPS, CAA, NS, DS.
+- **SVCB and HTTPS** records declare `data.priority`, `data.target` and, in ServiceMode (priority 1 or more), RFC 9460 `data.params`: `mandatory`, `alpn`, `ipv4hint` and `ipv6hint` (lists), `no-default-alpn` (`true`), `port` (integer), `ech` (base64), and `keyNNNNN` (raw presentation string) for unregistered keys. Zonekeeper writes them in the format Cloudflare's API expects and compares them as structure: key order and quoting don't matter, list order does, because ALPN order is a preference. AliasMode (priority 0) takes no params. A DNS-AID entrypoint:
+
+  ```yaml
+  - name: _index._agents
+    type: SVCB
+    data:
+      priority: 1
+      target: www.example.com.
+      params:
+        alpn: [h2, h3]
+        port: 443
+    managed: true
+  ```
+
 - **`checks.mail`:** `present` needs at least one MX; `none` allows only a null MX (`0 .`, RFC 7505); omitted means no MX check. SPF and DMARC rules always apply: SPF starts with `v=spf1`, DMARC has a `p=` tag, and each name has at most one of each.
 - **Fields Zonekeeper writes:** an update is a `PATCH` that sends only the record's name and type plus its declared fields, so a field the zone file does not declare is left as it is. `comment` and `tags` are managed only when declared: omit them and Zonekeeper neither compares nor sends them, so a comment or tag set in the dashboard survives; `comment: ""` or `tags: []` manages them as empty. `ttl` (default `1`, auto) and `proxied` (default `false`, valid only on A, AAAA and CNAME) always apply their defaults, because they change how the record is served.
 - **`zoneId`:** with it, Zonekeeper reads the zone by ID and stops if Cloudflare calls it something else (a wrong ID, or a token reaching the wrong account). Without it, the zone is looked up by name.

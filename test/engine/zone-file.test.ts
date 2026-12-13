@@ -16,7 +16,7 @@ describe('loadZoneFile', () => {
     const data = zone.data as { zone: string; records: unknown[] };
     expect(zone.file).toBe(fixture('valid-zone.yaml'));
     expect(data.zone).toBe('example.com');
-    expect(data.records).toHaveLength(4);
+    expect(data.records).toHaveLength(5);
   });
 
   it('throws a useful error when the file is missing', () => {

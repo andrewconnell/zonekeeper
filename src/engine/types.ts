@@ -12,8 +12,14 @@ export type RecordType =
   | 'NS'
   | 'DS';
 
-/** Structured payload for record types Cloudflare models with `data`. */
-export type RecordData = Record<string, string | number>;
+import type { SvcParams } from './svcb.ts';
+
+/**
+ * Structured payload for record types Cloudflare models with `data`.
+ * A declared SVCB or HTTPS record carries `params`; the live one carries
+ * Cloudflare's `value` string instead.
+ */
+export type RecordData = Record<string, string | number | SvcParams>;
 
 /** One record as declared in a zone file. */
 export interface DeclaredRecord {

@@ -1,4 +1,5 @@
-import { fqdn } from './normalize.ts';
+import { fqdn, isServiceBinding } from './normalize.ts';
+import { renderSvcParams, type SvcParams } from './svcb.ts';
 import type { DeclaredRecord, DnsApi, Plan, PlanItem } from './types.ts';
 
 export interface ApplyResult {
@@ -24,7 +25,10 @@ export function toApiBody(record: DeclaredRecord, zone: string): object {
   };
   if (record.comment !== undefined) body.comment = record.comment;
   if (record.tags) body.tags = record.tags;
-  if (record.data) body.data = record.data;
+  if (record.data && isServiceBinding(record.type)) {
+    const { params, ...rest } = record.data;
+    body.data = { ...rest, value: renderSvcParams((params ?? {}) as SvcParams) };
+  } else if (record.data) body.data = record.data;
   else body.content = record.content ?? '';
   if (record.type === 'MX') body.priority = record.priority ?? 0;
   if (PROXIABLE.has(record.type)) body.proxied = record.proxied ?? false;

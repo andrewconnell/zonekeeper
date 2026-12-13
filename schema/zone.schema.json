@@ -6,7 +6,7 @@
   "type": "object",
   "required": [
     "zone",
-    "zoneId",
+    "credential",
     "records"
   ],
   "additionalProperties": false,
@@ -17,7 +17,27 @@
     },
     "zoneId": {
       "type": "string",
-      "pattern": "^[0-9a-f]{32}$"
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "Optional pin. With it, Zonekeeper reads the zone by ID and fails when its name differs from zone; without it, the zone is looked up by name."
+    },
+    "credential": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "Names a token pair: ZONEKEEPER_<NAME>_READ and ZONEKEEPER_<NAME>_EDIT, with the name upper-cased and - turned into _."
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mail": {
+          "type": "string",
+          "enum": [
+            "present",
+            "none"
+          ],
+          "description": "present: at least one MX. none: only a null MX (0 .). Omitted: no MX check."
+        }
+      }
     },
     "records": {
       "type": "array",
@@ -53,7 +73,8 @@
             "SVCB",
             "HTTPS",
             "CAA",
-            "NS"
+            "NS",
+            "DS"
           ]
         },
         "content": {
@@ -84,6 +105,14 @@
         },
         "comment": {
           "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[^:\\s]+:.*$"
+          },
+          "description": "Cloudflare record tags, name:value."
         },
         "managed": {
           "type": "boolean"
@@ -163,7 +192,8 @@
                   "SRV",
                   "SVCB",
                   "HTTPS",
-                  "CAA"
+                  "CAA",
+                  "DS"
                 ]
               }
             },

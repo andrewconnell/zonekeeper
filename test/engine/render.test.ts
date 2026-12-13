@@ -19,48 +19,53 @@ const plan: Plan = {
 };
 
 describe('renderMarkdown', () => {
+  it('titles the plan with its zone', () => {
+    expect(renderMarkdown(emptyPlan, 'example.com')).toMatch(/^# DNS plan: example\.com\n/);
+    expect(renderMarkdown(plan, 'example.net')).toMatch(/^# DNS plan: example\.net\n/);
+  });
+
   it('reports no changes for an empty plan', () => {
-    expect(renderMarkdown(emptyPlan)).toMatch(/no changes/i);
+    expect(renderMarkdown(emptyPlan, 'example.com')).toMatch(/no changes/i);
   });
 
   it('lists managed changes but omits noops', () => {
-    const output = renderMarkdown(plan);
+    const output = renderMarkdown(plan, 'example.com');
     expect(output).toContain('CNAME www');
     expect(output).toContain('TXT _atproto');
     expect(output).not.toContain('A @');
   });
 
   it('separates protected drift under its own heading', () => {
-    const output = renderMarkdown(plan);
+    const output = renderMarkdown(plan, 'example.com');
     expect(output).toMatch(/## Protected/);
     expect(output).toContain('TXT _dmarc');
   });
 
   it('states plainly that protected and undeclared records are not written', () => {
-    const output = renderMarkdown(plan);
+    const output = renderMarkdown(plan, 'example.com');
     expect(output).toMatch(/not applied|never written|no changes will be made/i);
   });
 
   it('lists undeclared records under their own heading', () => {
-    const output = renderMarkdown(plan);
+    const output = renderMarkdown(plan, 'example.com');
     expect(output).toMatch(/## Undeclared/);
     expect(output).toContain('TXT mystery');
   });
 
   it('marks every protected line as not applied', () => {
-    const output = renderMarkdown(plan);
+    const output = renderMarkdown(plan, 'example.com');
     const protectedLine = output.split('\n').find((l) => l.includes('TXT _dmarc'));
     expect(protectedLine).toContain('NOT APPLIED');
   });
 
   it('marks every undeclared line as not applied', () => {
-    const output = renderMarkdown(plan);
+    const output = renderMarkdown(plan, 'example.com');
     const undeclaredLine = output.split('\n').find((l) => l.includes('TXT mystery'));
     expect(undeclaredLine).toContain('NOT APPLIED');
   });
 
   it('never marks a managed change as not applied', () => {
-    const output = renderMarkdown(plan);
+    const output = renderMarkdown(plan, 'example.com');
     const managedLine = output.split('\n').find((l) => l.includes('CNAME www'));
     expect(managedLine).not.toContain('NOT APPLIED');
     expect(managedLine).toContain('`update`');
@@ -77,11 +82,11 @@ describe('renderMarkdown with protected drift only', () => {
   };
 
   it('says the managed section has nothing to apply', () => {
-    expect(renderMarkdown(protectedOnly)).toMatch(/## Managed: will be applied\n\n_None\._/);
+    expect(renderMarkdown(protectedOnly, 'example.com')).toMatch(/## Managed: will be applied\n\n_None\._/);
   });
 
   it('leaves out the undeclared section', () => {
-    expect(renderMarkdown(protectedOnly)).not.toMatch(/## Undeclared/);
+    expect(renderMarkdown(protectedOnly, 'example.com')).not.toMatch(/## Undeclared/);
   });
 });
 

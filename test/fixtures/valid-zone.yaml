@@ -29,3 +29,4 @@ records:
       port: 443
       target: sip.example.net
     managed: true
+credential: personal

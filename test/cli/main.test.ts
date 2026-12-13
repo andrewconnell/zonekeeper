@@ -1,100 +1,281 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { run } from '../../src/cli/main.ts';
 import { packageVersion } from '../../src/version.ts';
+import type { LiveRecord } from '../../src/engine/types.ts';
+import { fakeCloudflare, type FakeZone } from '../helpers/fake-cloudflare.ts';
 
 const REPO = 'https://github.com/andrewconnell/zonekeeper';
-const fixture = (name: string) => join(import.meta.dirname, '..', 'fixtures', name);
+const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
+const ID_COM = 'ab'.repeat(16);
+const ID_NET = '0123456789abcdef0123456789abcdef';
 
-function call(argv: string[], env: Record<string, string | undefined> = {}) {
+const TOKENS = {
+  ZONEKEEPER_PERSONAL_READ: 'personal-read',
+  ZONEKEEPER_PERSONAL_EDIT: 'personal-edit',
+  ZONEKEEPER_SIDE_PROJECT_READ: 'side-read',
+  ZONEKEEPER_SIDE_PROJECT_EDIT: 'side-edit',
+};
+
+const live = (over: Partial<LiveRecord>): LiveRecord => ({
+  id: 'r1',
+  name: 'www.example.com',
+  type: 'A',
+  content: '192.0.2.1',
+  proxied: true,
+  ttl: 1,
+  comment: null,
+  ...over,
+});
+
+/** Live zones that match test/fixtures/zones exactly. */
+function inSync(): FakeZone[] {
+  return [
+    {
+      id: ID_COM,
+      name: 'example.com',
+      records: [
+        live({ id: 'mx', name: 'example.com', type: 'MX', content: 'mail.example.net', priority: 0, proxied: undefined }),
+        live({ id: 'www' }),
+      ],
+    },
+    {
+      id: ID_NET,
+      name: 'example.net',
+      records: [live({ id: 'cname', name: 'www.example.net', type: 'CNAME', content: 'example.com' })],
+    },
+  ];
+}
+
+async function call(
+  argv: string[],
+  options: { env?: Record<string, string | undefined>; fetch?: typeof fetch; cwd?: string } = {},
+) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = run(argv, { out: (s) => out.push(s), err: (s) => err.push(s), env });
+  const code = await run(argv, {
+    out: (s) => out.push(s),
+    err: (s) => err.push(s),
+    env: options.env ?? {},
+    fetch: options.fetch ?? (() => Promise.reject(new Error('no network in this test'))),
+    cwd: options.cwd ?? FIXTURES,
+  });
   return { code, out: out.join(''), err: err.join('') };
 }
 
 describe('run', () => {
-  it('prints the bare version for --version and -v', () => {
+  it('prints the bare version for --version and -v', async () => {
     for (const flag of ['--version', '-v']) {
-      expect(call([flag])).toEqual({ code: 0, out: `${packageVersion()}\n`, err: '' });
+      expect(await call([flag])).toEqual({ code: 0, out: `${packageVersion()}\n`, err: '' });
     }
   });
 
-  it('prints name, version, usage and repo URL with no arguments', () => {
-    expect(call([])).toEqual({
-      code: 0,
-      err: '',
-      out:
-        `zonekeeper ${packageVersion()}\n` +
-        'Cautious DNS-as-code for Cloudflare. Early pre-release.\n\n' +
-        'Usage: zonekeeper validate <zone-file>...\n\n' +
-        `${REPO}\n`,
+  it('prints usage with no arguments', async () => {
+    const { code, out, err } = await call([]);
+    expect(code).toBe(0);
+    expect(err).toBe('');
+    expect(out).toContain(`zonekeeper ${packageVersion()}\n`);
+    expect(out).toContain('zonekeeper plan [zone...] [--json] [--exit-code]');
+    expect(out).toContain('ZONEKEEPER_<CREDENTIAL>_READ');
+    expect(out).toContain(`${REPO}\n`);
+  });
+
+  it('rejects an unknown command', async () => {
+    expect(await call(['frobnicate'])).toEqual({
+      code: 1,
+      out: '',
+      err: 'zonekeeper: unknown command "frobnicate". Run zonekeeper with no arguments for usage.\n',
     });
   });
 
-  it('rejects an unknown command on stderr with exit 1', () => {
-    expect(call(['plan'])).toEqual({
-      code: 1,
-      out: '',
-      err:
-        'zonekeeper: unknown command "plan". This pre-release has only "validate".\n' +
-        `${REPO}\n`,
-    });
+  it('rejects an option the command does not take', async () => {
+    const { code, err } = await call(['validate', '--json']);
+    expect(code).toBe(1);
+    expect(err).toMatch(/^zonekeeper validate: Unknown option '--json'/);
   });
 });
 
 describe('zonekeeper validate', () => {
-  it('confirms each valid file and exits 0', () => {
-    const file = fixture('valid-zone.yaml');
-    expect(call(['validate', file])).toEqual({ code: 0, out: `✔ ${file} is valid\n`, err: '' });
-  });
-
-  it('prints each problem as file:line:column and exits 1', () => {
-    const file = fixture('invalid-zone.yaml');
-    const { code, out, err } = call(['validate', file]);
-    expect(code).toBe(1);
-    expect(out).toBe('');
-    expect(err).toContain(`${file}:2:9: zoneId: must match pattern "^[0-9a-f]{32}$"\n`);
-    expect(err).toContain(`${file}:4:5: records[0]: must have required property 'priority'\n`);
-  });
-
-  it('reports a YAML syntax error the same way', () => {
-    const file = fixture('bad-yaml.yaml');
-    const { code, err } = call(['validate', file]);
-    expect(code).toBe(1);
-    expect(err).toContain(`${file}:5:11: Nested mappings are not allowed in compact mappings\n`);
-  });
-
-  it('adds GitHub annotations on stdout when running in Actions', () => {
-    const file = fixture('invalid-zone.yaml');
-    const { out } = call(['validate', file], { GITHUB_ACTIONS: 'true' });
-    expect(out).toContain(`::error file=${file.replaceAll(':', '%3A')},line=2,col=9::zoneId: must match pattern`);
-  });
-
-  it('writes no annotations outside Actions', () => {
-    const { out } = call(['validate', fixture('invalid-zone.yaml')], { GITHUB_ACTIONS: 'false' });
-    expect(out).toBe('');
-  });
-
-  it('checks every file and fails if any one fails', () => {
-    const good = fixture('valid-zone.yaml');
-    const { code, out } = call(['validate', fixture('invalid-zone.yaml'), good]);
-    expect(code).toBe(1);
-    expect(out).toBe(`✔ ${good} is valid\n`);
-  });
-
-  it('reports a file it cannot read and keeps going', () => {
-    const missing = fixture('nope.yaml');
-    const { code, err } = call(['validate', missing]);
-    expect(code).toBe(1);
-    expect(err).toBe(`zonekeeper: cannot read zone file at ${missing}\n`);
-  });
-
-  it('asks for a file when given none', () => {
-    expect(call(['validate'])).toEqual({
-      code: 1,
-      out: '',
-      err: 'zonekeeper validate: name one or more zone files\n',
+  it('validates every zone in the default zones folder', async () => {
+    expect(await call(['validate'])).toEqual({
+      code: 0,
+      out: '✔ zones/example.com.yaml is valid\n✔ zones/example.net.yaml is valid\n',
+      err: '',
     });
+  });
+
+  it('validates only the named zones in another folder', async () => {
+    const { code, out } = await call(['validate', '--zones', 'zones', 'example.net']);
+    expect(code).toBe(0);
+    expect(out).toBe('✔ zones/example.net.yaml is valid\n');
+  });
+
+  it('prints problems as paths relative to the working directory, and annotates in Actions', async () => {
+    const { code, out, err } = await call(['validate', '--zones', 'zones-mixed'], { env: { GITHUB_ACTIONS: 'true' } });
+    expect(code).toBe(1);
+    expect(err).toContain('zones-mixed/example.org.yaml:1:7: zone: example.com does not match the file name; expected example.org\n');
+    expect(out).toContain('::error file=zones-mixed/example.org.yaml,line=1,col=7::zone: example.com');
+  });
+
+  it('writes no annotations outside Actions', async () => {
+    const { out } = await call(['validate', '--zones', 'zones-mixed'], { env: { GITHUB_ACTIONS: 'false' } });
+    expect(out).toBe('');
+  });
+
+  it('reports a named zone with no file', async () => {
+    const { code, err } = await call(['validate', 'example.org']);
+    expect(code).toBe(1);
+    expect(err).toBe(`zonekeeper: no zone file for example.org: expected ${join(FIXTURES, 'zones', 'example.org.yaml')}\n`);
+  });
+});
+
+describe('zonekeeper plan', () => {
+  it('plans every zone with its read token and reports no changes', async () => {
+    const cf = fakeCloudflare(inSync());
+    const { code, out, err } = await call(['plan'], { env: TOKENS, fetch: cf.fetch });
+    expect(err).toBe('');
+    expect(code).toBe(0);
+    expect(out).toContain('# DNS plan: example.com\n\nNo changes');
+    expect(out).toContain('# DNS plan: example.net\n\nNo changes');
+    expect(new Set(cf.calls.map((c) => c.token))).toEqual(new Set(['personal-read', 'side-read']));
+  });
+
+  it('looks up an unpinned zone by name and reads a pinned one by id', async () => {
+    const cf = fakeCloudflare(inSync());
+    await call(['plan'], { env: TOKENS, fetch: cf.fetch });
+    const paths = cf.calls.map((c) => c.path);
+    expect(paths).toContain('/zones?name=example.com');
+    expect(paths).toContain(`/zones/${ID_NET}`);
+  });
+
+  it('exits 2 with --exit-code when anything drifts, and prints JSON keyed by zone', async () => {
+    const zones = inSync();
+    zones[0]!.records[1]!.content = '192.0.2.9';
+    const cf = fakeCloudflare(zones);
+    const { code, out } = await call(['plan', '--json', '--exit-code'], { env: TOKENS, fetch: cf.fetch });
+    expect(code).toBe(2);
+    const plans = JSON.parse(out) as Record<string, { managed: { action: string }[] }>;
+    expect(Object.keys(plans)).toEqual(['example.com', 'example.net']);
+    expect(plans['example.com']!.managed.map((m) => m.action)).toContain('update');
+  });
+
+  it('exits 0 with --exit-code when nothing drifts', async () => {
+    const cf = fakeCloudflare(inSync());
+    expect((await call(['plan', '--exit-code'], { env: TOKENS, fetch: cf.fetch })).code).toBe(0);
+  });
+
+  it('exits 0 on drift without --exit-code', async () => {
+    const zones = inSync();
+    zones[0]!.records[1]!.content = '192.0.2.9';
+    expect((await call(['plan'], { env: TOKENS, fetch: fakeCloudflare(zones).fetch })).code).toBe(0);
+  });
+
+  it('names every missing token before touching the network', async () => {
+    const cf = fakeCloudflare(inSync());
+    const { code, err } = await call(['plan'], { env: {}, fetch: cf.fetch });
+    expect(code).toBe(1);
+    expect(err).toBe(
+      'zonekeeper: example.com: ZONEKEEPER_PERSONAL_READ is not set: it holds the read token for credential "personal"\n' +
+        'zonekeeper: example.net: ZONEKEEPER_SIDE_PROJECT_READ is not set: it holds the read token for credential "side-project"\n',
+    );
+    expect(cf.calls).toEqual([]);
+  });
+
+  it('does nothing on the network when any zone file is invalid', async () => {
+    const cf = fakeCloudflare(inSync());
+    const { code } = await call(['plan', '--zones', 'zones-mixed'], { env: TOKENS, fetch: cf.fetch });
+    expect(code).toBe(1);
+    expect(cf.calls).toEqual([]);
+  });
+
+  it('fails when a pinned zoneId is another zone', async () => {
+    const zones = inSync();
+    zones[1]!.name = 'example.org';
+    const { code, err } = await call(['plan', 'example.net'], { env: TOKENS, fetch: fakeCloudflare(zones).fetch });
+    expect(code).toBe(1);
+    expect(err).toBe(
+      `zonekeeper: example.net: zoneId ${ID_NET} is example.org in Cloudflare, not example.net: check the pin, and that the token reaches the right account\n`,
+    );
+  });
+});
+
+describe('zonekeeper apply', () => {
+  it('applies managed changes with the edit token only, then verifies', async () => {
+    const zones = inSync();
+    zones[0]!.records = zones[0]!.records.filter((r) => r.id !== 'www');
+    const cf = fakeCloudflare(zones);
+    const { code, out, err } = await call(['apply', 'example.com'], { env: TOKENS, fetch: cf.fetch });
+    expect(err).toBe('');
+    expect(code).toBe(0);
+    expect(out).toContain('# DNS plan: example.com');
+    expect(out).toContain('✔ example.com: created 1, updated 0, deleted 0; post-apply verification clean\n');
+    expect(new Set(cf.calls.map((c) => c.token))).toEqual(new Set(['personal-edit']));
+    expect(zones[0]!.records.map((r) => r.name)).toContain('www.example.com');
+  });
+
+  it('stops at the first zone that fails and leaves the rest alone', async () => {
+    const zones = inSync();
+    zones[0]!.records = zones[0]!.records.filter((r) => r.id !== 'www');
+    zones[1]!.records = [];
+    const cf = fakeCloudflare(zones, { failWrites: true });
+    const { code, err } = await call(['apply'], { env: TOKENS, fetch: cf.fetch });
+    expect(code).toBe(1);
+    expect(err).toBe('zonekeeper: example.com: Cloudflare API 500: 500: write refused\n');
+    expect(cf.calls.some((c) => c.token === 'side-edit')).toBe(false);
+  });
+
+  it('needs the edit tokens, not the read ones', async () => {
+    const { code, err } = await call(['apply', 'example.com'], {
+      env: { ZONEKEEPER_PERSONAL_READ: 'r' },
+      fetch: fakeCloudflare(inSync()).fetch,
+    });
+    expect(code).toBe(1);
+    expect(err).toMatch(/ZONEKEEPER_PERSONAL_EDIT is not set/);
+  });
+});
+
+describe('zonekeeper snapshot', () => {
+  it('prints the live records of one zone as JSON', async () => {
+    const cf = fakeCloudflare(inSync());
+    const { code, out } = await call(['snapshot', 'example.net'], { env: TOKENS, fetch: cf.fetch });
+    expect(code).toBe(0);
+    expect((JSON.parse(out) as LiveRecord[]).map((r) => r.id)).toEqual(['cname']);
+    expect(new Set(cf.calls.map((c) => c.token))).toEqual(new Set(['side-read']));
+  });
+
+  it('writes to --out, relative to the working directory', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zonekeeper-'));
+    const cf = fakeCloudflare(inSync());
+    const { code, out } = await call(
+      ['snapshot', 'example.com', '--zones', join(FIXTURES, 'zones'), '--out', 'live.json'],
+      { env: TOKENS, fetch: cf.fetch, cwd: dir },
+    );
+    expect(code).toBe(0);
+    expect(out).toBe('✔ wrote 2 records to live.json\n');
+    expect(JSON.parse(readFileSync(join(dir, 'live.json'), 'utf8'))).toHaveLength(2);
+  });
+
+  it('takes exactly one zone', async () => {
+    for (const args of [['snapshot'], ['snapshot', 'example.com', 'example.net']]) {
+      expect(await call(args)).toEqual({ code: 1, out: '', err: 'zonekeeper snapshot: name exactly one zone\n' });
+    }
+  });
+
+  it('validates the zone file before it reads anything', async () => {
+    const cf = fakeCloudflare(inSync());
+    const { code } = await call(['snapshot', 'example.org', '--zones', 'zones-mixed'], { env: TOKENS, fetch: cf.fetch });
+    expect(code).toBe(1);
+    expect(cf.calls).toEqual([]);
+  });
+
+});
+
+describe('paths outside the working directory', () => {
+  it('prints absolute paths rather than a chain of ../', async () => {
+    const { err } = await call(['validate', '--zones', join(FIXTURES, 'zones-mixed')], { cwd: '/' + 'tmp' });
+    expect(err).toContain(`${join(FIXTURES, 'zones-mixed', 'example.org.yaml')}:1:7:`);
+    expect(err).not.toContain('../');
   });
 });

@@ -17,6 +17,81 @@ interface CloudflareEnvelope<T> {
   result_info?: { page: number; total_pages: number };
 }
 
+async function request<T>(
+  token: string,
+  fetchImpl: typeof fetch,
+  path: string,
+  init: RequestInit = {},
+): Promise<CloudflareEnvelope<T>> {
+  const response = await fetchImpl(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+
+  // Cloudflare returns HTML for some gateway failures (502/503/524), so
+  // parse defensively: a SyntaxError here would hide the status the
+  // operator needs.
+  const raw = await response.text();
+  let body: CloudflareEnvelope<T>;
+  try {
+    body = JSON.parse(raw) as CloudflareEnvelope<T>;
+  } catch {
+    throw new Error(`Cloudflare API ${response.status}: non-JSON response: ${raw.slice(0, 200)}`);
+  }
+
+  if (!body.success) {
+    const detail = (body.errors ?? []).map((e) => `${e.code}: ${e.message}`).join('; ');
+    throw new Error(`Cloudflare API ${response.status}: ${detail || 'unknown error'}`);
+  }
+  return body;
+}
+
+interface ZoneSummary {
+  id: string;
+  name: string;
+}
+
+/**
+ * The zone's ID. With a pin, read the zone by ID and fail when Cloudflare
+ * calls it something else (a wrong ID, or a token reaching the wrong
+ * account). Without one, look it up by name and fail unless exactly one
+ * zone matches.
+ */
+export async function resolveZoneId(
+  zone: string,
+  pinned: string | undefined,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+  if (pinned !== undefined) {
+    const { result } = await request<ZoneSummary>(token, fetchImpl, `/zones/${pinned}`);
+    if (result.name !== zone) {
+      throw new Error(
+        `zoneId ${pinned} is ${result.name} in Cloudflare, not ${zone}: check the pin, and that the token reaches the right account`,
+      );
+    }
+    return pinned;
+  }
+  const { result } = await request<ZoneSummary[]>(
+    token,
+    fetchImpl,
+    `/zones?name=${encodeURIComponent(zone)}`,
+  );
+  const matches = result.filter((candidate) => candidate.name === zone);
+  if (matches.length === 0) {
+    throw new Error(
+      `Cloudflare has no zone ${zone} that this token can read: check the zone name and the token's zone resources`,
+    );
+  }
+  if (matches.length > 1) {
+    throw new Error(`this token can read ${matches.length} zones named ${zone}: pin the one you mean with zoneId`);
+  }
+  return matches[0]!.id;
+}
+
 export class CloudflareDns implements DnsApi {
   private readonly zoneId: string;
   private readonly token: string;
@@ -28,40 +103,15 @@ export class CloudflareDns implements DnsApi {
     this.fetchImpl = fetchImpl;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<CloudflareEnvelope<T>> {
-    const response = await this.fetchImpl(`${API_BASE}${path}`, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        'Content-Type': 'application/json',
-      },
-    });
-
-    // Cloudflare returns HTML for some gateway failures (502/503/524), so
-    // parse defensively: a SyntaxError here would hide the status the
-    // operator needs.
-    const raw = await response.text();
-    let body: CloudflareEnvelope<T>;
-    try {
-      body = JSON.parse(raw) as CloudflareEnvelope<T>;
-    } catch {
-      throw new Error(`Cloudflare API ${response.status}: non-JSON response: ${raw.slice(0, 200)}`);
-    }
-
-    if (!body.success) {
-      const detail = (body.errors ?? []).map((e) => `${e.code}: ${e.message}`).join('; ');
-      throw new Error(`Cloudflare API ${response.status}: ${detail || 'unknown error'}`);
-    }
-    return body;
-  }
-
   /** Every record in the zone, following pagination. */
   async listRecords(): Promise<LiveRecord[]> {
     const all: LiveRecord[] = [];
     let page = 1;
     let totalPages = 1;
     do {
-      const body = await this.request<LiveRecord[]>(
+      const body = await request<LiveRecord[]>(
+        this.token,
+        this.fetchImpl,
         `/zones/${this.zoneId}/dns_records?per_page=100&page=${page}`,
       );
       all.push(...body.result);
@@ -72,7 +122,7 @@ export class CloudflareDns implements DnsApi {
   }
 
   async createRecord(body: object): Promise<LiveRecord> {
-    const response = await this.request<LiveRecord>(`/zones/${this.zoneId}/dns_records`, {
+    const response = await request<LiveRecord>(this.token, this.fetchImpl, `/zones/${this.zoneId}/dns_records`, {
       method: 'POST',
       body: JSON.stringify(body),
     });
@@ -80,7 +130,7 @@ export class CloudflareDns implements DnsApi {
   }
 
   async updateRecord(id: string, body: object): Promise<LiveRecord> {
-    const response = await this.request<LiveRecord>(`/zones/${this.zoneId}/dns_records/${id}`, {
+    const response = await request<LiveRecord>(this.token, this.fetchImpl, `/zones/${this.zoneId}/dns_records/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
     });
@@ -88,7 +138,7 @@ export class CloudflareDns implements DnsApi {
   }
 
   async deleteRecord(id: string): Promise<void> {
-    await this.request<{ id: string }>(`/zones/${this.zoneId}/dns_records/${id}`, {
+    await request<{ id: string }>(this.token, this.fetchImpl, `/zones/${this.zoneId}/dns_records/${id}`, {
       method: 'DELETE',
     });
   }

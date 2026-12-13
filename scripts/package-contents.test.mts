@@ -53,8 +53,8 @@ test('the built bin finds the schema it ships with', () => {
   execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' });
   const out = execFileSync(
     process.execPath,
-    ['dist/cli/bin.js', 'validate', 'test/fixtures/valid-zone.yaml'],
+    ['dist/cli/bin.js', 'validate', '--zones', 'test/fixtures/zones', 'example.com'],
     { cwd: REPO_ROOT, encoding: 'utf8' },
   );
-  assert.equal(out, '✔ test/fixtures/valid-zone.yaml is valid\n');
+  assert.equal(out, '✔ test/fixtures/zones/example.com.yaml is valid\n');
 });

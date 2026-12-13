@@ -9,7 +9,8 @@ export type RecordType =
   | 'SVCB'
   | 'HTTPS'
   | 'CAA'
-  | 'NS';
+  | 'NS'
+  | 'DS';
 
 /** Structured payload for record types Cloudflare models with `data`. */
 export type RecordData = Record<string, string | number>;
@@ -21,7 +22,7 @@ export interface DeclaredRecord {
   type: RecordType;
   /** Simple types (A, AAAA, CNAME, TXT, MX target). */
   content?: string;
-  /** Structured types (SRV, SVCB, HTTPS, CAA). */
+  /** Structured types (SRV, SVCB, HTTPS, CAA, DS). */
   data?: RecordData;
   /** MX only. Cloudflare keeps MX priority beside content, not inside data. */
   priority?: number;
@@ -30,6 +31,8 @@ export interface DeclaredRecord {
   /** 1 means "auto". Proxied records are always 1. */
   ttl?: number;
   comment?: string;
+  /** Cloudflare record tags, `name:value`. Compared and sent only when declared. */
+  tags?: string[];
   /** true: CI applies changes. false: CI reports differences and never writes. */
   managed: boolean;
   /** Required, non-empty, when managed is false. Explains why. */
@@ -40,7 +43,11 @@ export interface DeclaredRecord {
 
 export interface ZoneFile {
   zone: string;
-  zoneId: string;
+  /** Optional pin; without it the zone is looked up by name. */
+  zoneId?: string;
+  /** Names the token pair ZONEKEEPER_<NAME>_READ / _EDIT. */
+  credential: string;
+  checks?: { mail?: 'present' | 'none' };
   records: DeclaredRecord[];
 }
 
@@ -56,6 +63,7 @@ export interface LiveRecord {
   proxied?: boolean;
   ttl: number;
   comment: string | null;
+  tags?: string[];
 }
 
 export type PlanAction = 'create' | 'update' | 'delete' | 'noop';

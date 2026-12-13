@@ -1,0 +1,8 @@
+zone: example.edu
+credential: personal
+records:
+  - name: www
+    type: TXT
+    content: hello
+    proxied: true
+    managed: true

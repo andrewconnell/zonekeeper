@@ -12,3 +12,4 @@ records:
     content: mail.example.com
     priority: 0
     managed: true
+credential: personal

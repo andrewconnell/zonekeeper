@@ -98,9 +98,19 @@ export function checkInvariants(zone: ZoneFile): Problem[] {
     .map((record, index) => ({ record, index }))
     .filter(({ record }) => record.state !== 'absent');
 
+  const mail = zone.checks?.mail;
   const mx = present.filter(({ record }) => record.type === 'MX');
-  if (mx.length !== 1) {
-    problems.push({ path: ['records'], message: `expected exactly one MX record, found ${mx.length}` });
+  if (mail === 'present' && mx.length === 0) {
+    problems.push({ path: ['checks', 'mail'], message: 'checks.mail is present, but the zone declares no MX record' });
+  }
+  if (mail === 'none') {
+    // RFC 7505: a null MX (priority 0, target ".") says the domain takes
+    // no mail.
+    for (const { record, index } of mx) {
+      if (record.priority !== 0 || record.content?.trim() !== '.') {
+        at(index, `MX ${record.name}: checks.mail is none, so the only MX allowed is a null MX (priority 0, content ".")`);
+      }
+    }
   }
 
   zone.records.forEach((record, index) => {

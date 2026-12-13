@@ -34,6 +34,7 @@ describe('type surface', () => {
     const zone: ZoneFile = {
       zone: 'example.com',
       zoneId: '0123456789abcdef0123456789abcdef',
+      credential: 'personal',
       records: [],
     };
     expect(zone.records).toHaveLength(0);

@@ -4,3 +4,4 @@ records:
   - name: www
     type: A
       content: 192.0.2.1
+credential: personal

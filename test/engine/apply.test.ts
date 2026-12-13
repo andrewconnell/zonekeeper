@@ -58,6 +58,17 @@ describe('toApiBody', () => {
   });
 });
 
+describe('toApiBody tags', () => {
+  it('sends declared tags', () => {
+    const body = toApiBody(declared({ tags: ['owner:web'] }), ZONE) as Record<string, unknown>;
+    expect(body.tags).toEqual(['owner:web']);
+  });
+
+  it('sends no tags key when none are declared', () => {
+    expect(toApiBody(declared(), ZONE)).not.toHaveProperty('tags');
+  });
+});
+
 describe('toApiBody defaults', () => {
   it('sends auto ttl, an empty comment and proxied false when they are omitted', () => {
     const body = toApiBody(declared({ proxied: undefined }), ZONE) as Record<string, unknown>;
@@ -177,5 +188,31 @@ describe('applyPlan', () => {
     expect(api.createRecord).not.toHaveBeenCalled();
     expect(api.updateRecord).not.toHaveBeenCalled();
     expect(api.deleteRecord).not.toHaveBeenCalled();
+  });
+
+  it('sends back the live tags on an update when the declaration has none, so PUT does not clear them', async () => {
+    const api = fakeApi();
+    const plan: Plan = {
+      managed: [
+        { action: 'update', managed: true, key: 'A www', declared: declared(), live: { id: 'r1', tags: ['owner:web'] } as never },
+      ],
+      protected: [],
+      undeclared: [],
+    };
+    await applyPlan(plan, api, ZONE);
+    expect(api.updateRecord.mock.calls[0]![1]).toMatchObject({ tags: ['owner:web'] });
+  });
+
+  it('sends the declared tags on an update, not the live ones', async () => {
+    const api = fakeApi();
+    const plan: Plan = {
+      managed: [
+        { action: 'update', managed: true, key: 'A www', declared: declared({ tags: [] }), live: { id: 'r1', tags: ['owner:web'] } as never },
+      ],
+      protected: [],
+      undeclared: [],
+    };
+    await applyPlan(plan, api, ZONE);
+    expect(api.updateRecord.mock.calls[0]![1]).toMatchObject({ tags: [] });
   });
 });

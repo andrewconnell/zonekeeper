@@ -1,0 +1,7 @@
+zone: example.com
+credential: personal
+records:
+  - name: www
+    type: A
+    content: 192.0.2.1
+    managed: true

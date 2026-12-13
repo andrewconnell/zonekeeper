@@ -16,3 +16,4 @@ records:
     content: hello
     proxied: true
     managed: true
+credential: personal

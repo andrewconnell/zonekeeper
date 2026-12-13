@@ -26,7 +26,7 @@ describe('validateSchema', () => {
   it('rejects an MX record with no priority', () => {
     const errors = messages({
       zone: 'example.com',
-      zoneId: ZONE_ID,
+      zoneId: ZONE_ID, credential: 'personal',
       records: [{ name: '@', type: 'MX', content: 'mail.example.com', managed: true }],
     });
     expect(errors).toEqual(["records[0]: must have required property 'priority'"]);
@@ -35,7 +35,7 @@ describe('validateSchema', () => {
   it('rejects an unmanaged record with no protected reason, without if/then noise', () => {
     const errors = messages({
       zone: 'example.com',
-      zoneId: ZONE_ID,
+      zoneId: ZONE_ID, credential: 'personal',
       records: [{ name: 'x', type: 'A', content: '192.0.2.2', managed: false }],
     });
     expect(errors).toEqual(["records[0]: must have required property 'protected'"]);
@@ -44,7 +44,7 @@ describe('validateSchema', () => {
   it('rejects proxied on a TXT record, saying why', () => {
     const errors = messages({
       zone: 'example.com',
-      zoneId: ZONE_ID,
+      zoneId: ZONE_ID, credential: 'personal',
       records: [{ name: 'x', type: 'TXT', content: 'hi', proxied: true, managed: true }],
     });
     expect(errors).toEqual(['records[0]: proxied is valid only on A, AAAA and CNAME records']);
@@ -53,7 +53,7 @@ describe('validateSchema', () => {
   it('rejects a protected reason on a managed record, saying why', () => {
     const errors = messages({
       zone: 'example.com',
-      zoneId: ZONE_ID,
+      zoneId: ZONE_ID, credential: 'personal',
       records: [{ name: 'x', type: 'A', content: '192.0.2.2', managed: true, protected: 'why?' }],
     });
     expect(errors).toEqual(['records[0]: a managed record must not carry a protected reason']);
@@ -62,7 +62,7 @@ describe('validateSchema', () => {
   it('rejects state: absent on a protected record', () => {
     const errors = messages({
       zone: 'example.com',
-      zoneId: ZONE_ID,
+      zoneId: ZONE_ID, credential: 'personal',
       records: [{ name: 'x', type: 'A', content: '192.0.2.2', managed: false, protected: 'mail', state: 'absent' }],
     });
     expect(errors).toEqual(['records[0]: state: absent is valid only on a managed record']);
@@ -71,7 +71,7 @@ describe('validateSchema', () => {
   it('names an unknown key and points at the key', () => {
     const [problem] = validateSchema({
       zone: 'example.com',
-      zoneId: ZONE_ID,
+      zoneId: ZONE_ID, credential: 'personal',
       records: [{ name: 'x', type: 'A', content: '192.0.2.2', managed: true, colour: 'red' }],
     });
     expect(problem).toEqual({
@@ -86,7 +86,7 @@ describe('validateSchema', () => {
   });
 
   it('unescapes JSON Pointer segments in paths', () => {
-    const [problem] = validateSchema({ zone: 'example.com', zoneId: ZONE_ID, records: [], 'a/b~c': 1 });
+    const [problem] = validateSchema({ zone: 'example.com', zoneId: ZONE_ID, credential: 'personal', records: [], 'a/b~c': 1 });
     expect(problem?.path).toEqual(['a/b~c']);
   });
 });
@@ -150,7 +150,51 @@ describe('validateZone', () => {
 
 describe('validateSchema nested paths', () => {
   it('names a nested key with a dot', () => {
-    expect(messages({ zone: 'example.com', zoneId: ZONE_ID, records: [{ name: 'x', type: 'SRV', data: {}, managed: true }] }))
+    expect(messages({ zone: 'example.com', zoneId: ZONE_ID, credential: 'personal', records: [{ name: 'x', type: 'SRV', data: {}, managed: true }] }))
       .toEqual(['records[0].data: must NOT have fewer than 1 properties']);
+  });
+
+});
+
+describe('validateSchema zone-level keys', () => {
+  const base = { zone: 'example.com', credential: 'personal', records: [{ name: 'x', type: 'A', content: '192.0.2.1', managed: true }] };
+
+  it('accepts a zone with no zoneId pin', () => {
+    expect(messages(base)).toEqual([]);
+  });
+
+  it('requires a credential', () => {
+    const { credential: _, ...rest } = base;
+    expect(messages(rest)).toEqual(["(root): must have required property 'credential'"]);
+  });
+
+  it('rejects a credential name that cannot become an environment variable name', () => {
+    expect(messages({ ...base, credential: 'Personal_1' })).toEqual([
+      'credential: must match pattern "^[a-z][a-z0-9-]*$"',
+    ]);
+  });
+
+  it('accepts checks.mail present and none, and nothing else', () => {
+    expect(messages({ ...base, checks: { mail: 'present' } })).toEqual([]);
+    expect(messages({ ...base, checks: { mail: 'none' } })).toEqual([]);
+    expect(messages({ ...base, checks: { mail: 'maybe' } })).toEqual([
+      'checks.mail: must be equal to one of the allowed values',
+    ]);
+  });
+
+  it('accepts tags as name:value strings', () => {
+    const records = [{ ...base.records[0], tags: ['owner:web', 'env:prod'] }];
+    expect(messages({ ...base, records })).toEqual([]);
+    expect(messages({ ...base, records: [{ ...base.records[0], tags: ['nocolon'] }] })).toEqual([
+      'records[0].tags[0]: must match pattern "^[^:\\s]+:.*$"',
+    ]);
+  });
+
+  it('accepts DS, with data', () => {
+    const ds = { name: 'sub', type: 'DS', data: { key_tag: 2371, algorithm: 13, digest_type: 2, digest: 'abc' }, managed: true };
+    expect(messages({ ...base, records: [ds] })).toEqual([]);
+    expect(messages({ ...base, records: [{ name: 'sub', type: 'DS', content: 'x', managed: true }] })).toContain(
+      "records[0]: must have required property 'data'",
+    );
   });
 });

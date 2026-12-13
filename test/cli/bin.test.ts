@@ -17,15 +17,27 @@ describe('bin', () => {
     expect(r.stdout).toBe(`${packageVersion()}\n`);
   });
 
-  it('validates a zone file and exits 1 on problems', () => {
-    const r = spawnSync(
-      process.execPath,
-      ['src/cli/bin.ts', 'validate', 'test/fixtures/valid-zone.yaml', 'test/fixtures/invalid-zone.yaml'],
-      { cwd: ROOT, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } },
+  it('validates a zones folder through the real process', () => {
+    const r = spawnSync(process.execPath, ['src/cli/bin.ts', 'validate', '--zones', 'test/fixtures/zones'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_ACTIONS: '' },
+    });
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(
+      '✔ test/fixtures/zones/example.com.yaml is valid\n✔ test/fixtures/zones/example.net.yaml is valid\n',
     );
+  });
+
+  it('exits 1 on an invalid zones folder', () => {
+    const r = spawnSync(process.execPath, ['src/cli/bin.ts', 'validate', '--zones', 'test/fixtures/zones-mixed'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_ACTIONS: '' },
+    });
     expect(r.status).toBe(1);
-    expect(r.stdout).toBe('✔ test/fixtures/valid-zone.yaml is valid\n');
-    expect(r.stderr).toContain('test/fixtures/invalid-zone.yaml:2:9: zoneId:');
+    expect(r.stderr).toContain('test/fixtures/zones-mixed/example.org.yaml:1:7: zone:');
   });
 
   it('starts with a node shebang', () => {

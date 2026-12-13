@@ -17,6 +17,7 @@ export function toApiBody(record: DeclaredRecord, zone: string): object {
     ttl: record.ttl ?? 1,
     comment: record.comment ?? '',
   };
+  if (record.tags) body.tags = record.tags;
   if (record.data) body.data = record.data;
   else body.content = record.content ?? '';
   if (record.type === 'MX') body.priority = record.priority ?? 0;
@@ -49,7 +50,12 @@ export async function applyPlan(
 
   for (const item of of('update')) {
     if (!item.declared || !item.live) continue;
-    await api.updateRecord(item.live.id, toApiBody(item.declared, zone));
+    // PUT replaces the whole record. Until updates move to PATCH (#4), a
+    // declaration without tags sends the live ones back so the update
+    // does not clear tags the plan never mentioned.
+    const body = toApiBody(item.declared, zone) as Record<string, unknown>;
+    if (item.declared.tags === undefined && item.live.tags !== undefined) body.tags = item.live.tags;
+    await api.updateRecord(item.live.id, body);
     result.updated += 1;
   }
 

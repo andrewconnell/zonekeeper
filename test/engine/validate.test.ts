@@ -7,6 +7,7 @@ const check = (zone: ZoneFile): string[] => checkInvariants(zone).map((problem) 
 const zoneWith = (records: DeclaredRecord[]): ZoneFile => ({
   zone: 'example.com',
   zoneId: '0123456789abcdef0123456789abcdef',
+  credential: 'personal',
   records,
 });
 
@@ -40,14 +41,45 @@ describe('checkInvariants', () => {
     expect(check(zoneWith([mx(), spf, dmarc]))).toEqual([]);
   });
 
-  it('rejects a second MX record', () => {
-    const errors = check(zoneWith([mx(0), mx(10), spf, dmarc]));
-    expect(errors.join('\n')).toMatch(/exactly one MX/);
+  it('allows several MX records', () => {
+    const backup: DeclaredRecord = { ...mx(10), content: 'backup.example.com' };
+    expect(check({ ...zoneWith([mx(0), backup, spf, dmarc]), checks: { mail: 'present' } })).toEqual([]);
   });
 
-  it('rejects a zone with no MX record', () => {
-    const errors = check(zoneWith([spf, dmarc]));
-    expect(errors.join('\n')).toMatch(/exactly one MX/);
+  it('does not check MX at all when checks.mail is omitted', () => {
+    expect(check(zoneWith([spf, dmarc]))).toEqual([]);
+  });
+
+  it('with checks.mail present, rejects a zone with no MX record', () => {
+    const problems = checkInvariants({ ...zoneWith([spf, dmarc]), checks: { mail: 'present' } });
+    expect(problems).toEqual([
+      { path: ['checks', 'mail'], message: 'checks.mail is present, but the zone declares no MX record' },
+    ]);
+  });
+
+  it('with checks.mail present, does not count an MX marked absent', () => {
+    const retiring: DeclaredRecord = { ...mx(), managed: true, protected: undefined, state: 'absent' };
+    expect(check({ ...zoneWith([retiring, spf, dmarc]), checks: { mail: 'present' } })).toEqual([
+      'checks.mail is present, but the zone declares no MX record',
+    ]);
+  });
+
+  it('with checks.mail none, accepts a null MX', () => {
+    const nullMx: DeclaredRecord = { name: '@', type: 'MX', content: '.', priority: 0, managed: true };
+    expect(check({ ...zoneWith([nullMx, spf, dmarc]), checks: { mail: 'none' } })).toEqual([]);
+  });
+
+  it('with checks.mail none, accepts a zone with no MX', () => {
+    expect(check({ ...zoneWith([spf, dmarc]), checks: { mail: 'none' } })).toEqual([]);
+  });
+
+  it('with checks.mail none, rejects an MX that is not a null MX, at the record', () => {
+    const notNull: DeclaredRecord = { name: '@', type: 'MX', content: '.', priority: 10, managed: true };
+    const problems = checkInvariants({ ...zoneWith([spf, dmarc, mx(), notNull]), checks: { mail: 'none' } });
+    expect(problems).toEqual([
+      { path: ['records', 2], message: 'MX @: checks.mail is none, so the only MX allowed is a null MX (priority 0, content ".")' },
+      { path: ['records', 3], message: 'MX @: checks.mail is none, so the only MX allowed is a null MX (priority 0, content ".")' },
+    ]);
   });
 
   it('rejects an SPF value that does not start with v=spf1', () => {
@@ -160,9 +192,9 @@ describe('checkInvariants', () => {
     expect(problem?.path).toEqual(['records', 2]);
   });
 
-  it('points a zone-wide problem at the record list', () => {
-    const [problem] = checkInvariants(zoneWith([spf, dmarc]));
-    expect(problem?.path).toEqual(['records']);
+  it('points a zone-wide problem at what it is about', () => {
+    const [problem] = checkInvariants({ ...zoneWith([spf, dmarc]), checks: { mail: 'present' } });
+    expect(problem?.path).toEqual(['checks', 'mail']);
   });
 
   it('points a repeat at its second occurrence', () => {

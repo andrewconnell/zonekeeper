@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/andrewconnell/zonekeeper/compare/v0.5.0...v0.6.0) (2026-12-14)
+
+
+### Features
+
+* warn when a create sits beside an undeclared record (PR [#26](https://github.com/andrewconnell/zonekeeper/issues/26)) ([46c54f9](https://github.com/andrewconnell/zonekeeper/commit/46c54f98af9cf71c9d49142c97fa19cd555b53d8)), closes [#7](https://github.com/andrewconnell/zonekeeper/issues/7)
+
 ## [0.5.0](https://github.com/andrewconnell/zonekeeper/compare/v0.4.0...v0.5.0) (2026-12-14)
 
 

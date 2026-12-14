@@ -71,6 +71,9 @@ export interface LiveRecord {
   ttl: number;
   comment: string | null;
   tags?: string[];
+  /** Cloudflare marks records it owns (Workers custom domains) read-only. */
+  locked?: boolean;
+  meta?: { read_only?: boolean };
 }
 
 export type PlanAction = 'create' | 'update' | 'delete' | 'noop';
@@ -98,6 +101,12 @@ export interface Plan {
   managed: PlanItem[];
   protected: PlanItem[];
   undeclared: PlanItem[];
+  /** Live records Cloudflare owns. Listed as information, never drift, never written. */
+  cloudflareOwned?: PlanItem[];
+  /** Things the reviewer should know that are not changes. */
+  warnings?: string[];
+  /** The zone's DNSSEC status as Cloudflare reports it, or 'unreadable'. */
+  dnssec?: string;
 }
 
 /** True when anything anywhere differs from the declaration. */
@@ -116,4 +125,6 @@ export interface DnsApi {
   createRecord(body: object): Promise<LiveRecord>;
   updateRecord(id: string, body: object): Promise<LiveRecord>;
   deleteRecord(id: string): Promise<void>;
+  /** Read-only. Zonekeeper never changes DNSSEC or any other zone setting. */
+  dnssecStatus(): Promise<string>;
 }

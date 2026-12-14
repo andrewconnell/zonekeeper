@@ -4,8 +4,7 @@ import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { CloudflareDns, resolveZoneId } from '../engine/cloudflare.ts';
 import { readToken, type TokenMode } from '../engine/credentials.ts';
 import { formatDiagnostic, githubAnnotation } from '../engine/diagnostics.ts';
-import { buildPlan } from '../engine/diff.ts';
-import { applyAndVerify } from '../engine/reconcile.ts';
+import { applyAndVerify, planZone } from '../engine/reconcile.ts';
 import { renderMarkdown } from '../engine/render.ts';
 import { hasDrift, type Plan } from '../engine/types.ts';
 import { loadZones, type ZoneEntry } from '../engine/zones.ts';
@@ -126,7 +125,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
       for (const [index, entry] of zones.entries()) {
         zone = entry.zone.zone;
         const api = await connect(entry, tokens[index]!, io);
-        plans[zone] = buildPlan(entry.zone, await api.listRecords());
+        plans[zone] = await planZone(entry.zone, api);
       }
       if (args.values.json === true) {
         io.out(`${JSON.stringify(plans, null, 2)}\n`);

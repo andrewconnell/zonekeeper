@@ -137,9 +137,26 @@ describe('zonekeeper plan', () => {
     const { code, out, err } = await call(['plan'], { env: TOKENS, fetch: cf.fetch });
     expect(err).toBe('');
     expect(code).toBe(0);
-    expect(out).toContain('# DNS plan: example.com\n\nNo changes');
-    expect(out).toContain('# DNS plan: example.net\n\nNo changes');
+    expect(out).toContain('# DNS plan: example.com\n\nDNSSEC: active\n\nNo changes');
+    expect(out).toContain('# DNS plan: example.net\n\nDNSSEC: active\n\nNo changes');
     expect(new Set(cf.calls.map((c) => c.token))).toEqual(new Set(['personal-read', 'side-read']));
+  });
+
+  it('reads DNSSEC read-only, warns about _agents records without it, and lists Cloudflare-owned records', async () => {
+    const zones = inSync();
+    zones[0]!.dnssec = 'disabled';
+    zones[0]!.records.push(
+      live({ id: 'agents', name: '_index._agents.example.com', type: 'SVCB', data: { priority: 1, target: 'www.example.com.', value: 'port="443"' } }),
+      live({ id: 'worker', name: 'api.example.com', type: 'AAAA', content: '100::', meta: { read_only: true } }),
+    );
+    const cf = fakeCloudflare(zones);
+    const { code, out } = await call(['plan', 'example.com', '--exit-code'], { env: TOKENS, fetch: cf.fetch });
+    expect(code).toBe(2);
+    expect(out).toContain('DNSSEC: disabled\n\n> ⚠️ DNSSEC is disabled, so DNS-AID scanners treat the _agents SVCB records as unvalidated');
+    expect(out).toContain('- ℹ️ **AAAA api** — Cloudflare owns this record (read-only)');
+    expect(out).toContain('**SVCB _index._agents** differs');
+    expect(out).not.toContain('**AAAA api** differs');
+    expect(cf.calls.filter((c) => c.path.endsWith('/dnssec')).map((c) => c.method)).toEqual(['GET']);
   });
 
   it('looks up an unpinned zone by name and reads a pinned one by id', async () => {

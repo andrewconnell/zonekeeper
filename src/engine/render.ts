@@ -20,11 +20,32 @@ function line(item: PlanItem, willApply: boolean): string {
 
 const changed = (items: PlanItem[]) => items.filter((item) => item.action !== 'noop');
 
-export function renderMarkdown(plan: Plan, zone: string): string {
-  const title = `# DNS plan: ${zone}\n`;
-  if (!hasDrift(plan)) return `${title}\nNo changes: the live zone matches the zone file.\n`;
+/** DNSSEC status, then warnings, under the title. */
+function header(plan: Plan, zone: string): string[] {
+  const parts = [`# DNS plan: ${zone}\n`];
+  if (plan.dnssec !== undefined) parts.push(`DNSSEC: ${plan.dnssec}\n`);
+  for (const warning of plan.warnings ?? []) parts.push(`> ⚠️ ${warning}\n`);
+  return parts;
+}
 
-  const parts: string[] = [title];
+/** Listed once, as information: these are never drift and never written. */
+function owned(plan: Plan): string[] {
+  const items = plan.cloudflareOwned ?? [];
+  if (items.length === 0) return [];
+  return [
+    '## Cloudflare-owned: information only\n',
+    'Cloudflare manages these records (Workers custom domains, for example). They are read-only, never counted as drift, and never written.\n',
+    items.map((item) => `- ℹ️ **${item.key}** — ${item.reason}`).join('\n'),
+    '',
+  ];
+}
+
+export function renderMarkdown(plan: Plan, zone: string): string {
+  if (!hasDrift(plan)) {
+    return [...header(plan, zone), 'No changes: the live zone matches the zone file.\n', ...owned(plan)].join('\n');
+  }
+
+  const parts: string[] = header(plan, zone);
 
   const managed = changed(plan.managed);
   parts.push('## Managed: will be applied\n');
@@ -51,6 +72,7 @@ export function renderMarkdown(plan: Plan, zone: string): string {
     parts.push('');
   }
 
+  parts.push(...owned(plan));
   return parts.join('\n');
 }
 

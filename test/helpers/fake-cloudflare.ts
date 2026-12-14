@@ -4,6 +4,8 @@ export interface FakeZone {
   id: string;
   name: string;
   records: LiveRecord[];
+  /** DNSSEC status; 'active' when omitted. */
+  dnssec?: string;
 }
 
 export interface FakeCall {
@@ -14,7 +16,7 @@ export interface FakeCall {
 
 /**
  * An in-memory Cloudflare API covering the calls Zonekeeper makes: zone
- * lookup by id and by name, and DNS record list, create, update and
+ * lookup by id and by name, DNSSEC status, and DNS record list, create, update and
  * delete. An update is a PATCH: the fields sent replace the stored ones
  * and every other field is kept, as Cloudflare does. Any other write
  * method answers 405. `failWrites` makes every write answer with a 500.
@@ -41,6 +43,11 @@ export function fakeCloudflare(zones: FakeZone[], options: { failWrites?: boolea
     if (zoneMatch) {
       const zone = zones.find((z) => z.id === zoneMatch[1]);
       return zone ? ok({ id: zone.id, name: zone.name }) : fail(404, 'Invalid zone identifier');
+    }
+    const dnssecMatch = path.match(/^\/zones\/([^/]+)\/dnssec$/);
+    if (dnssecMatch && method === 'GET') {
+      const zone = zones.find((z) => z.id === dnssecMatch[1]);
+      return zone ? ok({ status: zone.dnssec ?? 'active' }) : fail(404, 'Invalid zone identifier');
     }
     const recordsMatch = path.match(/^\/zones\/([^/]+)\/dns_records(?:\/([^/]+))?$/);
     const zone = zones.find((z) => z.id === recordsMatch?.[1]);

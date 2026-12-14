@@ -95,3 +95,35 @@ describe('renderJson', () => {
     expect(JSON.parse(renderJson(plan)).managed).toHaveLength(3);
   });
 });
+
+describe('renderMarkdown — DNSSEC, warnings and Cloudflare-owned records', () => {
+  const owned: Plan = {
+    ...emptyPlan,
+    dnssec: 'disabled',
+    warnings: ['DNSSEC is disabled, so beware'],
+    cloudflareOwned: [{ action: 'noop', managed: false, key: 'A api', reason: 'Cloudflare owns this record (read-only)' }],
+  };
+
+  it('shows the DNSSEC status under the title', () => {
+    expect(renderMarkdown(owned, 'example.com')).toMatch(/^# DNS plan: example\.com\n\nDNSSEC: disabled\n/);
+  });
+
+  it('shows warnings and the Cloudflare-owned list even when nothing changes', () => {
+    const output = renderMarkdown(owned, 'example.com');
+    expect(output).toMatch(/no changes/i);
+    expect(output).toContain('> ⚠️ DNSSEC is disabled, so beware');
+    expect(output).toContain('## Cloudflare-owned: information only');
+    expect(output).toContain('- ℹ️ **A api** — Cloudflare owns this record (read-only)');
+  });
+
+  it('shows them beside the changes too', () => {
+    const output = renderMarkdown({ ...plan, ...owned, managed: plan.managed }, 'example.com');
+    expect(output).toContain('## Managed: will be applied');
+    expect(output).toContain('> ⚠️ DNSSEC is disabled, so beware');
+    expect(output).toContain('## Cloudflare-owned: information only');
+  });
+
+  it('says nothing about DNSSEC when the plan carries no status', () => {
+    expect(renderMarkdown(emptyPlan, 'example.com')).not.toContain('DNSSEC');
+  });
+});

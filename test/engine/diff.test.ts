@@ -151,6 +151,41 @@ describe('buildPlan — ambiguous (type, name) groups', () => {
     expect(plan.undeclared).toHaveLength(1);
     expect(plan.undeclared[0].live?.id).toBe('b');
   });
+
+  const editLive = () => [liveTxt('a', 'one'), liveTxt('b', 'two')];
+
+  it('warns when a create sits beside an undeclared record', () => {
+    const plan = buildPlan(zoneWith([txt('one'), txt('three')]), editLive());
+    expect(plan.warnings).toEqual([
+      'TXT @: a new value is created beside undeclared `two`. Did you mean to replace it? Declare the old value with `managed: true` and `state: absent`.',
+    ]);
+  });
+
+  it('names every undeclared value in the group once', () => {
+    const plan = buildPlan(zoneWith([txt('three'), txt('four')]), editLive());
+    expect(plan.warnings).toEqual([
+      'TXT @: a new value is created beside undeclared `one`, `two`. Did you mean to replace them? Declare the old values with `managed: true` and `state: absent`.',
+    ]);
+  });
+
+  it('does not warn without a create', () => {
+    const plan = buildPlan(zoneWith([txt('one')]), editLive());
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it('does not warn for a protected create', () => {
+    const plan = buildPlan(
+      zoneWith([txt('one'), txt('three', { managed: false, protected: 'vendor' })]),
+      editLive(),
+    );
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it('does not warn across groups', () => {
+    const plan = buildPlan(zoneWith([declaredA()]), [liveTxt('b', 'two')]);
+    expect(plan.managed[0].action).toBe('create');
+    expect(plan.warnings).toEqual([]);
+  });
 });
 
 describe('buildPlan — SVCB and HTTPS params', () => {

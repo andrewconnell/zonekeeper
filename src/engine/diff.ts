@@ -124,5 +124,39 @@ export function buildPlan(zone: ZoneFile, allLive: LiveRecord[]): Plan {
     });
   }
 
+  warnReplacements(plan, zone.zone);
   return plan;
+}
+
+/**
+ * A managed create beside an undeclared record in the same (type, name)
+ * group usually means a value was edited without marking the old one
+ * `state: absent`, which leaves both live. Matching never guesses the
+ * pairing (it could overwrite a third party's record), so the plan
+ * warns instead, once per group, naming every undeclared value in full.
+ */
+function warnReplacements(plan: Plan, zone: string): void {
+  const creates = new Set<string>();
+  for (const item of plan.managed) {
+    if (item.action !== 'create') continue;
+    const canonical = canonicalDeclared(item.declared!, zone);
+    creates.add(groupKey(canonical.type, canonical.name));
+  }
+
+  const undeclared = new Map<string, LiveRecord[]>();
+  for (const { live } of plan.undeclared) {
+    const key = groupKey(live!.type, live!.name);
+    if (creates.has(key)) undeclared.set(key, [...(undeclared.get(key) ?? []), live!]);
+  }
+
+  for (const records of undeclared.values()) {
+    const [first] = records as [LiveRecord];
+    const values = records.map((record) => `\`${record.content}\``).join(', ');
+    const many = records.length > 1;
+    plan.warnings!.push(
+      `${label(first.type, first.name, zone)}: a new value is created beside undeclared ${values}. ` +
+        `Did you mean to replace ${many ? 'them' : 'it'}? ` +
+        `Declare the old value${many ? 's' : ''} with \`managed: true\` and \`state: absent\`.`,
+    );
+  }
 }

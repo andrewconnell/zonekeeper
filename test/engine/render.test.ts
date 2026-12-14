@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildPlan } from '../../src/engine/diff.ts';
 import { renderJson, renderMarkdown } from '../../src/engine/render.ts';
 import type { Plan } from '../../src/engine/types.ts';
 
@@ -114,6 +115,20 @@ describe('renderMarkdown — DNSSEC, warnings and Cloudflare-owned records', () 
     expect(output).toContain('> ⚠️ DNSSEC is disabled, so beware');
     expect(output).toContain('## Cloudflare-owned: information only');
     expect(output).toContain('- ℹ️ **A api** — Cloudflare owns this record (read-only)');
+  });
+
+  it('shows the replace warning from a real plan', () => {
+    const txt = (content: string) => ({ name: '@', type: 'TXT' as const, content, managed: true });
+    const live = (id: string, content: string) => ({
+      id, name: 'example.com', type: 'TXT' as const, content, ttl: 1, comment: null,
+    });
+    const built = buildPlan(
+      { zone: 'example.com', credential: 'personal', records: [txt('one'), txt('three')] },
+      [live('a', 'one'), live('b', 'two')],
+    );
+    expect(renderMarkdown(built, 'example.com')).toContain(
+      '> ⚠️ TXT @: a new value is created beside undeclared `two`',
+    );
   });
 
   it('shows them beside the changes too', () => {

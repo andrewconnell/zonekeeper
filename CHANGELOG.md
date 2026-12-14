@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/andrewconnell/zonekeeper/compare/v0.4.0...v0.5.0) (2026-12-14)
+
+
+### Features
+
+* Cloudflare-owned records and DNSSEC report (PR [#24](https://github.com/andrewconnell/zonekeeper/issues/24)) ([927f42d](https://github.com/andrewconnell/zonekeeper/commit/927f42d72deab086681d55d39779c8ac45474b64)), closes [#6](https://github.com/andrewconnell/zonekeeper/issues/6)
+
 ## [0.4.0](https://github.com/andrewconnell/zonekeeper/compare/v0.3.0...v0.4.0) (2026-12-13)
 
 

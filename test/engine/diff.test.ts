@@ -168,6 +168,16 @@ describe('buildPlan — ambiguous (type, name) groups', () => {
     ]);
   });
 
+  it('keeps a value containing backticks inside one code span', () => {
+    const plan = buildPlan(zoneWith([txt('one'), txt('three')]), [
+      liveTxt('a', 'one'),
+      liveTxt('b', 'a`b'),
+      liveTxt('c', '`x'),
+      liveTxt('d', ''),
+    ]);
+    expect(plan.warnings![0]).toContain('undeclared ``a`b``, `` `x ``, `  `.');
+  });
+
   it('does not warn without a create', () => {
     const plan = buildPlan(zoneWith([txt('one')]), editLive());
     expect(plan.warnings).toEqual([]);

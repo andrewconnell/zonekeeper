@@ -129,6 +129,19 @@ export function buildPlan(zone: ZoneFile, allLive: LiveRecord[]): Plan {
 }
 
 /**
+ * Wrap third-party text in one markdown code span that it cannot close:
+ * the fence is one backtick longer than the longest run inside, padded
+ * with a space when the value starts or ends with a backtick or is
+ * empty (CommonMark strips one space from each side).
+ */
+function codeSpan(value: string): string {
+  const longest = Math.max(0, ...(value.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  const pad = value === '' || value.startsWith('`') || value.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${value}${pad}${fence}`;
+}
+
+/**
  * A managed create beside an undeclared record in the same (type, name)
  * group usually means a value was edited without marking the old one
  * `state: absent`, which leaves both live. Matching never guesses the
@@ -151,7 +164,7 @@ function warnReplacements(plan: Plan, zone: string): void {
 
   for (const records of undeclared.values()) {
     const [first] = records as [LiveRecord];
-    const values = records.map((record) => `\`${record.content}\``).join(', ');
+    const values = records.map((record) => codeSpan(record.content)).join(', ');
     const many = records.length > 1;
     plan.warnings!.push(
       `${label(first.type, first.name, zone)}: a new value is created beside undeclared ${values}. ` +

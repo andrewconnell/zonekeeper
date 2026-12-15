@@ -79,6 +79,10 @@ describe('run', () => {
     expect(out).toContain(`zonekeeper ${packageVersion()}\n`);
     expect(out).toContain('zonekeeper plan [zone...] [--json] [--exit-code]');
     expect(out).toContain('ZONEKEEPER_<CREDENTIAL>_READ');
+    expect(out).toContain('zonekeeper import <zone>');
+    expect(out).toContain('zonekeeper promote <zone>');
+    expect(out).toContain('zonekeeper init <zone>');
+    expect(out).toContain('--from-cf-dns <path>');
     expect(out).toContain(`${REPO}\n`);
   });
 
@@ -539,5 +543,51 @@ describe('zonekeeper promote', () => {
     const { code, err } = await call(['promote', ...names], { cwd: tmp() });
     expect(code).toBe(1);
     expect(err).toBe('zonekeeper promote: name exactly one zone\n');
+  });
+});
+
+describe('zonekeeper init', () => {
+  it('imports, then prints the token and secret setup', async () => {
+    const cwd = tmp();
+    const cf = fakeCloudflare(importable());
+    const { code, out, err } = await call(['init', 'example.net', '--credential', 'personal'], { env: TOKENS, fetch: cf.fetch, cwd });
+    expect(err).toBe('');
+    expect(code).toBe(0);
+    expect(existsSync(join(cwd, 'zones', 'example.net.yaml'))).toBe(true);
+    expect(out.indexOf('✔ wrote')).toBeLessThan(out.indexOf('ZONEKEEPER_PERSONAL_READ'));
+    expect(out).toContain('ZONEKEEPER_PERSONAL_READ: Zone → DNS → Read');
+    expect(out).toContain('ZONEKEEPER_PERSONAL_EDIT: Zone → DNS → Edit');
+    expect(out).toContain('gh secret set ZONEKEEPER_PERSONAL_READ\n');
+    expect(out).toContain('gh secret set ZONEKEEPER_PERSONAL_EDIT\n');
+    expect(out).toContain('GitHub Action');
+  });
+
+  it('prints no setup when the import did not write a file', async () => {
+    const cwd = tmp();
+    const { code, out } = await call(['init', 'example.net'], { cwd });
+    expect(code).toBe(1);
+    expect(out).not.toContain('gh secret set');
+  });
+
+  it('prints the setup after the problems of a zone that breaks the rules', async () => {
+    const cwd = tmp();
+    const spf = live({ id: 'spf2', name: 'example.net', type: 'TXT', content: '"v=spf1 include:example.com -all"', proxied: undefined });
+    const cf = fakeCloudflare(importable([spf]));
+    const { code, out, err } = await call(['init', 'example.net'], { env: { ZONEKEEPER_DEFAULT_READ: 'r' }, fetch: cf.fetch, cwd });
+    expect(code).toBe(1);
+    expect(err).toContain('SPF');
+    expect(out).toContain('gh secret set ZONEKEEPER_DEFAULT_EDIT');
+  });
+
+  it('does not take --from-cf-dns', async () => {
+    const { code, err } = await call(['init', 'example.com', '--from-cf-dns', 'x.yaml'], { cwd: tmp() });
+    expect(code).toBe(1);
+    expect(err).toMatch(/^zonekeeper init: Unknown option '--from-cf-dns'/);
+  });
+
+  it('needs exactly one zone', async () => {
+    const { code, err } = await call(['init'], { cwd: tmp() });
+    expect(code).toBe(1);
+    expect(err).toBe('zonekeeper init: name exactly one zone\n');
   });
 });

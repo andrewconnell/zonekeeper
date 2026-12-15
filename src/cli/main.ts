@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 import { CloudflareDns, resolveZoneId } from '../engine/cloudflare.ts';
-import { readToken, type TokenMode } from '../engine/credentials.ts';
+import { credentialEnv, readToken, type TokenMode } from '../engine/credentials.ts';
 import { formatDiagnostic, githubAnnotation, type Diagnostic } from '../engine/diagnostics.ts';
 import { fromCfDns, importLive } from '../engine/import.ts';
 import { promoteText } from '../engine/promote.ts';
@@ -39,12 +39,18 @@ const USAGE =
   '  zonekeeper plan [zone...] [--json] [--exit-code] live zone against the zone file\n' +
   '  zonekeeper apply [zone...]                       apply managed changes, then re-plan\n' +
   '  zonekeeper snapshot <zone> [--out <path>]        live records as JSON\n' +
+  '  zonekeeper import <zone> [--credential <name>]   write a zone file, every record protected\n' +
+  '  zonekeeper import <zone> --from-cf-dns <path>    convert a cf-dns zone.yaml, no network\n' +
+  '  zonekeeper promote <zone> [--name <n>] [--type <t>]\n' +
+  '                                                   hand protected records to Zonekeeper\n' +
+  '  zonekeeper init <zone> [--credential <name>]     import, then print the token setup\n' +
   '\n' +
   'Options:\n' +
-  '  --zones <dir>    folder of <zone>.yaml files (default: zones)\n' +
-  '  --exit-code      plan exits 2 when anything differs\n' +
+  '  --zones <dir>        folder of <zone>.yaml files (default: zones)\n' +
+  '  --exit-code          plan exits 2 when anything differs\n' +
+  '  --credential <name>  the token pair a new zone file uses (default: default)\n' +
   '\n' +
-  'Tokens come from ZONEKEEPER_<CREDENTIAL>_READ (plan, snapshot) and\n' +
+  'Tokens come from ZONEKEEPER_<CREDENTIAL>_READ (plan, snapshot, import, init) and\n' +
   'ZONEKEEPER_<CREDENTIAL>_EDIT (apply), for the credential each zone file names.\n';
 
 const ZONES = { zones: { type: 'string' } } as const;
@@ -55,6 +61,7 @@ const COMMANDS: Record<string, ParseArgsOptionsConfig> = {
   snapshot: { ...ZONES, out: { type: 'string' } },
   import: { ...ZONES, credential: { type: 'string' }, 'from-cf-dns': { type: 'string' } },
   promote: { ...ZONES, name: { type: 'string' }, type: { type: 'string' } },
+  init: { ...ZONES, credential: { type: 'string' } },
 };
 
 interface Args {
@@ -91,14 +98,19 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
     return 1;
   }
 
-  if (['snapshot', 'import', 'promote'].includes(command) && args.names.length !== 1) {
+  if (['snapshot', 'import', 'promote', 'init'].includes(command) && args.names.length !== 1) {
     io.err(`zonekeeper ${command}: name exactly one zone\n`);
     return 1;
   }
 
-  // import writes a zone file that does not exist yet, so it has none
+  // import and init write a zone file that does not exist yet, so it has none
   // to load and validate first.
   if (command === 'import') return (await importZone(args, io)).code;
+  if (command === 'init') {
+    const imported = await importZone(args, io);
+    if (imported.file !== undefined) printSetup(imported.credential, io);
+    return imported.code;
+  }
 
   // Every command validates every zone it touches first, and does
   // nothing at all when any of them is invalid.
@@ -314,4 +326,19 @@ function promote(entry: ZoneEntry, args: Args, io: Io): number {
   for (const { label, value } of flipped) io.out(`  ${label} ${value}\n`);
   io.out(`✔ promoted ${records(flipped.length)} in ${shown}: Zonekeeper now manages ${flipped.length === 1 ? 'it' : 'them'}\n`);
   return 0;
+}
+
+/** What to create in Cloudflare and GitHub once the zone file exists. */
+function printSetup(credential: string, io: Io): void {
+  const read = credentialEnv(credential, 'read');
+  const edit = credentialEnv(credential, 'edit');
+  io.out(
+    '\nNext, create two Cloudflare API tokens (custom tokens, limited to this zone):\n' +
+      `  ${read}: Zone → DNS → Read   (plan)\n` +
+      `  ${edit}: Zone → DNS → Edit   (apply)\n` +
+      '\nStore them as repository secrets:\n' +
+      `  gh secret set ${read}\n` +
+      `  gh secret set ${edit}\n` +
+      '\nThe workflow that plans on pull requests and applies on merge comes with the Zonekeeper GitHub Action.\n',
+  );
 }

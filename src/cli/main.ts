@@ -6,6 +6,7 @@ import { CloudflareDns, resolveZoneId } from '../engine/cloudflare.ts';
 import { readToken, type TokenMode } from '../engine/credentials.ts';
 import { formatDiagnostic, githubAnnotation, type Diagnostic } from '../engine/diagnostics.ts';
 import { fromCfDns, importLive } from '../engine/import.ts';
+import { promoteText } from '../engine/promote.ts';
 import { applyAndVerify, planZone } from '../engine/reconcile.ts';
 import { renderMarkdown } from '../engine/render.ts';
 import { hasDrift, type Plan, type ZoneFile } from '../engine/types.ts';
@@ -53,6 +54,7 @@ const COMMANDS: Record<string, ParseArgsOptionsConfig> = {
   apply: ZONES,
   snapshot: { ...ZONES, out: { type: 'string' } },
   import: { ...ZONES, credential: { type: 'string' }, 'from-cf-dns': { type: 'string' } },
+  promote: { ...ZONES, name: { type: 'string' }, type: { type: 'string' } },
 };
 
 interface Args {
@@ -89,7 +91,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
     return 1;
   }
 
-  if (['snapshot', 'import'].includes(command) && args.names.length !== 1) {
+  if (['snapshot', 'import', 'promote'].includes(command) && args.names.length !== 1) {
     io.err(`zonekeeper ${command}: name exactly one zone\n`);
     return 1;
   }
@@ -106,6 +108,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
     for (const { loaded } of zones) io.out(`✔ ${shownPath(io, loaded.file)} is valid\n`);
     return 0;
   }
+  if (command === 'promote') return promote(zones[0]!, args, io);
 
   // Every token is read before the first network call, so a missing
   // secret fails the run before any zone is touched.
@@ -274,4 +277,41 @@ function tokensFor(zones: ZoneEntry[], mode: TokenMode, io: Io): string[] | unde
 async function connect(entry: ZoneEntry, token: string, io: Io): Promise<CloudflareDns> {
   const id = await resolveZoneId(entry.zone.zone, entry.zone.zoneId, token, io.fetch);
   return new CloudflareDns(id, token, io.fetch);
+}
+
+/**
+ * Hand protected records to Zonekeeper in the zone file, offline. The
+ * file was validated on load; the edited text is validated again before
+ * it replaces it.
+ */
+function promote(entry: ZoneEntry, args: Args, io: Io): number {
+  const file = entry.loaded.file;
+  const shown = shownPath(io, file);
+  const selectors = {
+    name: typeof args.values.name === 'string' ? args.values.name : undefined,
+    type: typeof args.values.type === 'string' ? args.values.type : undefined,
+  };
+  const { text, flipped } = promoteText(readFileSync(file, 'utf8'), entry.zone.zone, selectors);
+  if (flipped.length === 0) {
+    if (selectors.name === undefined && selectors.type === undefined) {
+      io.out(`nothing to promote in ${shown}: no record still has the import reason\n`);
+      return 0;
+    }
+    io.err(`zonekeeper: ${entry.zone.zone}: no protected record matches the given --name and --type\n`);
+    return 1;
+  }
+
+  const parsed = parseZoneText(text, file) as Extract<ReturnType<typeof parseZoneText>, { ok: true }>;
+  const diagnostics = validateZone(parsed.zone);
+  /* v8 ignore next 4 -- reason: no zone rule treats managed and protected
+     records differently, so a flip cannot make a valid file invalid; the
+     check stays as a guard so a future rule cannot write a broken file */
+  if (diagnostics.length > 0) {
+    reportDiagnostics(diagnostics, io);
+    return 1;
+  }
+  writeFileSync(file, text, 'utf8');
+  for (const { label, value } of flipped) io.out(`  ${label} ${value}\n`);
+  io.out(`✔ promoted ${records(flipped.length)} in ${shown}: Zonekeeper now manages ${flipped.length === 1 ? 'it' : 'them'}\n`);
+  return 0;
 }

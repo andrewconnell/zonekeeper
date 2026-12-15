@@ -482,3 +482,62 @@ describe('zonekeeper import', () => {
     });
   });
 });
+
+describe('zonekeeper promote', () => {
+  const PROMOTE = join(FIXTURES, 'promote');
+  function zonesWith(text: string): string {
+    const cwd = tmp();
+    mkdirSync(join(cwd, 'zones'));
+    writeFileSync(join(cwd, 'zones', 'example.com.yaml'), text);
+    return cwd;
+  }
+  const zoneText = (cwd: string) => readFileSync(join(cwd, 'zones', 'example.com.yaml'), 'utf8');
+  const before = readFileSync(join(PROMOTE, 'before.yaml'), 'utf8');
+
+  it('hands over the generic records, offline, and says what it did', async () => {
+    const cwd = zonesWith(before);
+    const { code, out, err } = await call(['promote', 'example.com'], { cwd });
+    expect(err).toBe('');
+    expect(code).toBe(0);
+    expect(zoneText(cwd)).toBe(readFileSync(join(PROMOTE, 'after.yaml'), 'utf8'));
+    expect(out).toContain('  A @ 192.0.2.1\n');
+    expect(out).toContain('  TXT @ hello world\n');
+    expect(out).toContain('✔ promoted 3 records in zones/example.com.yaml');
+
+    const again = await call(['promote', 'example.com'], { cwd });
+    expect(again.code).toBe(0);
+    expect(again.out).toContain('nothing to promote');
+    expect(zoneText(cwd)).toBe(readFileSync(join(PROMOTE, 'after.yaml'), 'utf8'));
+  });
+
+  it('hands over what the selectors name, whatever the reason', async () => {
+    const cwd = zonesWith(before);
+    const { code, out } = await call(['promote', 'example.com', '--type', 'TXT', '--name', '_dmarc'], { cwd });
+    expect(code).toBe(0);
+    expect(out).toContain('✔ promoted 1 record in');
+    expect(zoneText(cwd)).not.toContain('DMARC: mail authentication policy');
+  });
+
+  it('fails when a selector matches no protected record', async () => {
+    const cwd = zonesWith(before);
+    const { code, err } = await call(['promote', 'example.com', '--name', 'nope'], { cwd });
+    expect(code).toBe(1);
+    expect(err).toContain('no protected record matches');
+    expect(zoneText(cwd)).toBe(before);
+  });
+
+  it('changes nothing in an invalid zone file', async () => {
+    const broken = before.replace('protected: "DMARC: mail authentication policy"', 'protected: ""');
+    const cwd = zonesWith(broken);
+    const { code, err } = await call(['promote', 'example.com'], { cwd });
+    expect(code).toBe(1);
+    expect(err).toContain('protected');
+    expect(zoneText(cwd)).toBe(broken);
+  });
+
+  it.each([[[]], [['example.com', 'example.net']]])('needs exactly one zone (%j)', async (names) => {
+    const { code, err } = await call(['promote', ...names], { cwd: tmp() });
+    expect(code).toBe(1);
+    expect(err).toBe('zonekeeper promote: name exactly one zone\n');
+  });
+});

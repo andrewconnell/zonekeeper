@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/andrewconnell/zonekeeper/v1/schema/zone.schema.json
+
+# Hand-edited after import.
+zone: example.com
+zoneId: 0123456789abcdef0123456789abcdef
+credential: default
+checks:
+  mail: present
+records:
+  # the apex site
+  - name: "@"
+    type: A
+    content: 192.0.2.1
+    proxied: true
+    ttl: 1
+    managed: false
+    protected: imported, not yet reviewed
+
+  - name: "@"
+    type: MX
+    content: mail.example.net
+    priority: 10
+    ttl: 1
+    managed: false
+    # the mail provider owns this
+    protected: delivers mail for the domain
+
+  - name: "@"
+    type: TXT
+    content: hello world
+    ttl: 1
+    managed: false
+    protected: imported, not yet reviewed # checked 2026-12-14
+
+  - { name: www, type: CNAME, content: example.net, proxied: false, ttl: 1, managed: false, protected: "imported, not yet reviewed" }
+
+  - name: api
+    type: A
+    content: 192.0.2.2
+    proxied: false
+    ttl: 1
+    managed: true
+
+  - name: _dmarc
+    type: TXT
+    content: v=DMARC1; p=none
+    ttl: 1
+    managed: false
+    protected: "DMARC: mail authentication policy"

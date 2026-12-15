@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -313,5 +313,172 @@ describe('paths outside the working directory', () => {
     const { err } = await call(['validate', '--zones', join(FIXTURES, 'zones-mixed')], { cwd: '/' + 'tmp' });
     expect(err).toContain(`${join(FIXTURES, 'zones-mixed', 'example.org.yaml')}:1:7:`);
     expect(err).not.toContain('../');
+  });
+});
+
+const tmp = () => mkdtempSync(join(tmpdir(), 'zonekeeper-'));
+const CF_DNS = join(FIXTURES, 'cf-dns');
+
+/** example.net as the API returns it, with a PTR the zone file cannot describe. */
+function importable(extra: LiveRecord[] = []): FakeZone[] {
+  return [
+    {
+      id: ID_NET,
+      name: 'example.net',
+      records: [
+        live({ id: 'a', name: 'example.net', content: '192.0.2.1' }),
+        live({ id: 'mx', name: 'example.net', type: 'MX', content: 'mail.example.com', priority: 10, proxied: undefined }),
+        live({ id: 'txt', name: 'example.net', type: 'TXT', content: '"v=spf1 -all"', proxied: undefined }),
+        ...extra,
+      ],
+    },
+  ];
+}
+
+describe('zonekeeper import', () => {
+  const READ = { ZONEKEEPER_DEFAULT_READ: 'default-read' };
+
+  it('writes a protected zone file whose first plan is clean, reading only', async () => {
+    const cwd = tmp();
+    const cf = fakeCloudflare(importable());
+    const { code, out, err } = await call(['import', 'example.net'], { env: READ, fetch: cf.fetch, cwd });
+    expect(err).toBe('');
+    expect(code).toBe(0);
+    expect(out).toContain('✔ wrote 3 records to zones/example.net.yaml');
+    expect(out).toContain('zonekeeper promote example.net');
+    const text = readFileSync(join(cwd, 'zones', 'example.net.yaml'), 'utf8');
+    expect(text).toContain('credential: default');
+    expect(text).toContain(`zoneId: ${ID_NET}`);
+    expect(cf.calls.every((c) => c.method === 'GET' && c.token === 'default-read')).toBe(true);
+
+    const plan = await call(['plan', 'example.net', '--exit-code'], { env: READ, fetch: cf.fetch, cwd });
+    expect(plan.code).toBe(0);
+  });
+
+  it('uses the named credential and the named zones folder', async () => {
+    const cwd = tmp();
+    const cf = fakeCloudflare(importable());
+    const { code } = await call(['import', 'example.net', '--credential', 'personal', '--zones', 'dns'], {
+      env: TOKENS,
+      fetch: cf.fetch,
+      cwd,
+    });
+    expect(code).toBe(0);
+    expect(readFileSync(join(cwd, 'dns', 'example.net.yaml'), 'utf8')).toContain('credential: personal');
+    expect(cf.calls[0]!.token).toBe('personal-read');
+  });
+
+  it('refuses a credential name the schema would reject, before any network call', async () => {
+    const cwd = tmp();
+    const { code, err } = await call(['import', 'example.net', '--credential', 'Bad_Name'], { env: READ, cwd });
+    expect(code).toBe(1);
+    expect(err).toMatch(/credential "Bad_Name"/);
+    expect(existsSync(join(cwd, 'zones'))).toBe(false);
+  });
+
+  it('stops before any network call when the read token is missing', async () => {
+    const cwd = tmp();
+    const { code, err } = await call(['import', 'example.net'], { cwd });
+    expect(code).toBe(1);
+    expect(err).toContain('ZONEKEEPER_DEFAULT_READ is not set');
+    expect(existsSync(join(cwd, 'zones', 'example.net.yaml'))).toBe(false);
+  });
+
+  it('never overwrites a zone file', async () => {
+    const cwd = tmp();
+    mkdirSync(join(cwd, 'zones'));
+    writeFileSync(join(cwd, 'zones', 'example.net.yaml'), 'mine\n');
+    const { code, err } = await call(['import', 'example.net'], { env: READ, cwd });
+    expect(code).toBe(1);
+    expect(err).toContain('zones/example.net.yaml already exists');
+    expect(readFileSync(join(cwd, 'zones', 'example.net.yaml'), 'utf8')).toBe('mine\n');
+  });
+
+  it.each([[[]], [['example.net', 'example.com']]])('needs exactly one zone (%j)', async (names) => {
+    const { code, err } = await call(['import', ...names], { env: READ, cwd: tmp() });
+    expect(code).toBe(1);
+    expect(err).toBe('zonekeeper import: name exactly one zone\n');
+  });
+
+  it('lists records it cannot describe', async () => {
+    const cwd = tmp();
+    const ptr = live({ id: 'ptr', name: '1.2.example.net', type: 'PTR' as LiveRecord['type'], content: 'host.example.net', proxied: undefined });
+    const cf = fakeCloudflare(importable([ptr]));
+    const { code, out } = await call(['import', 'example.net'], { env: READ, fetch: cf.fetch, cwd });
+    expect(code).toBe(0);
+    expect(out).toContain("skipped 1 record Zonekeeper can't describe yet: PTR 1.2");
+    expect(out).toContain('untouched in Cloudflare');
+  });
+
+  it('counts one record and several skipped ones', async () => {
+    const cwd = tmp();
+    const odd = (id: string, name: string) =>
+      live({ id, name, type: 'PTR' as LiveRecord['type'], content: 'host.example.net', proxied: undefined });
+    const cf = fakeCloudflare([
+      { id: ID_NET, name: 'example.net', records: [live({ id: 'a', name: 'example.net' }), odd('p1', '1.example.net'), odd('p2', '2.example.net')] },
+    ]);
+    const { out } = await call(['import', 'example.net'], { env: READ, fetch: cf.fetch, cwd });
+    expect(out).toContain('✔ wrote 1 record to');
+    expect(out).toContain("skipped 2 records Zonekeeper can't describe yet: PTR 1, PTR 2");
+  });
+
+  it('writes a zone that breaks the rules, reports it, and exits 1', async () => {
+    const cwd = tmp();
+    const spf = live({ id: 'spf2', name: 'example.net', type: 'TXT', content: '"v=spf1 include:example.com -all"', proxied: undefined });
+    const cf = fakeCloudflare(importable([spf]));
+    const { code, err } = await call(['import', 'example.net'], { env: READ, fetch: cf.fetch, cwd });
+    expect(code).toBe(1);
+    expect(err).toMatch(/zones\/example\.net\.yaml:\d+:\d+: .*SPF/);
+    expect(existsSync(join(cwd, 'zones', 'example.net.yaml'))).toBe(true);
+  });
+
+  it('writes a zone with nothing it can describe, and exits 1', async () => {
+    const cwd = tmp();
+    const ptr = live({ id: 'ptr', name: '1.2.example.net', type: 'PTR' as LiveRecord['type'], content: 'host.example.net' });
+    const cf = fakeCloudflare([{ id: ID_NET, name: 'example.net', records: [ptr] }]);
+    const { code, err } = await call(['import', 'example.net'], { env: READ, fetch: cf.fetch, cwd });
+    expect(code).toBe(1);
+    expect(err).toContain('records');
+    expect(existsSync(join(cwd, 'zones', 'example.net.yaml'))).toBe(true);
+  });
+
+  it('reports an API failure and writes nothing', async () => {
+    const cwd = tmp();
+    const cf = fakeCloudflare([]);
+    const { code, err } = await call(['import', 'example.net'], { env: READ, fetch: cf.fetch, cwd });
+    expect(code).toBe(1);
+    expect(err).toMatch(/^zonekeeper: example\.net: Cloudflare has no zone example\.net/);
+    expect(existsSync(join(cwd, 'zones', 'example.net.yaml'))).toBe(false);
+  });
+
+  describe('--from-cf-dns', () => {
+    it('converts offline, with no token', async () => {
+      const cwd = tmp();
+      const { code, out, err } = await call(['import', 'example.com', '--from-cf-dns', join(CF_DNS, 'example.com.yaml')], { cwd });
+      expect(err).toBe('');
+      expect(code).toBe(0);
+      expect(out).toContain('✔ wrote 6 records to zones/example.com.yaml');
+      expect(readFileSync(join(cwd, 'zones', 'example.com.yaml'), 'utf8')).toContain('state: absent');
+    });
+
+    it('refuses a file for another zone', async () => {
+      const cwd = tmp();
+      const { code, err } = await call(['import', 'example.org', '--from-cf-dns', join(CF_DNS, 'example.com.yaml')], { cwd });
+      expect(code).toBe(1);
+      expect(err).toBe('zonekeeper: example.org: the cf-dns file is for zone example.com, not example.org\n');
+      expect(existsSync(join(cwd, 'zones', 'example.org.yaml'))).toBe(false);
+    });
+
+    it('refuses a file that is not a cf-dns zone file', async () => {
+      const { code, err } = await call(['import', 'example.com', '--from-cf-dns', join(CF_DNS, 'not-cf-dns.yaml')], { cwd: tmp() });
+      expect(code).toBe(1);
+      expect(err).toContain('not a cf-dns zone file');
+    });
+
+    it('reports a source it cannot read', async () => {
+      const { code, err } = await call(['import', 'example.com', '--from-cf-dns', 'nope.yaml'], { cwd: tmp() });
+      expect(code).toBe(1);
+      expect(err).toContain('cannot read nope.yaml');
+    });
   });
 });

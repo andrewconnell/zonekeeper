@@ -1,12 +1,17 @@
-import { writeFileSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
+import { parse as parseYaml } from 'yaml';
 import { CloudflareDns, resolveZoneId } from '../engine/cloudflare.ts';
 import { readToken, type TokenMode } from '../engine/credentials.ts';
-import { formatDiagnostic, githubAnnotation } from '../engine/diagnostics.ts';
+import { formatDiagnostic, githubAnnotation, type Diagnostic } from '../engine/diagnostics.ts';
+import { fromCfDns, importLive } from '../engine/import.ts';
 import { applyAndVerify, planZone } from '../engine/reconcile.ts';
 import { renderMarkdown } from '../engine/render.ts';
-import { hasDrift, type Plan } from '../engine/types.ts';
+import { hasDrift, type Plan, type ZoneFile } from '../engine/types.ts';
+import { validateZone } from '../engine/validate.ts';
+import { writeZone } from '../engine/write-zone.ts';
+import { parseZoneText } from '../engine/zone-file.ts';
 import { loadZones, type ZoneEntry } from '../engine/zones.ts';
 import { packageVersion } from '../version.ts';
 
@@ -47,6 +52,7 @@ const COMMANDS: Record<string, ParseArgsOptionsConfig> = {
   plan: { ...ZONES, json: { type: 'boolean' }, 'exit-code': { type: 'boolean' } },
   apply: ZONES,
   snapshot: { ...ZONES, out: { type: 'string' } },
+  import: { ...ZONES, credential: { type: 'string' }, 'from-cf-dns': { type: 'string' } },
 };
 
 interface Args {
@@ -83,10 +89,14 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
     return 1;
   }
 
-  if (command === 'snapshot' && args.names.length !== 1) {
-    io.err('zonekeeper snapshot: name exactly one zone\n');
+  if (['snapshot', 'import'].includes(command) && args.names.length !== 1) {
+    io.err(`zonekeeper ${command}: name exactly one zone\n`);
     return 1;
   }
+
+  // import writes a zone file that does not exist yet, so it has none
+  // to load and validate first.
+  if (command === 'import') return (await importZone(args, io)).code;
 
   // Every command validates every zone it touches first, and does
   // nothing at all when any of them is invalid.
@@ -157,6 +167,11 @@ function loadOrReport(args: Args, io: Io): ZoneEntry[] | undefined {
   const dir = resolve(io.cwd, typeof args.values.zones === 'string' ? args.values.zones : 'zones');
   const { zones, diagnostics, errors } = loadZones(dir, args.names);
   for (const message of errors) io.err(`zonekeeper: ${message}\n`);
+  reportDiagnostics(diagnostics, io);
+  return errors.length > 0 || diagnostics.length > 0 ? undefined : zones;
+}
+
+function reportDiagnostics(diagnostics: readonly Diagnostic[], io: Io): void {
   const annotate = io.env.GITHUB_ACTIONS === 'true';
   for (const diagnostic of diagnostics) {
     // paths relative to the working directory, which in Actions is the
@@ -165,7 +180,81 @@ function loadOrReport(args: Args, io: Io): ZoneEntry[] | undefined {
     io.err(`${formatDiagnostic(shown)}\n`);
     if (annotate) io.out(`${githubAnnotation(shown)}\n`);
   }
-  return errors.length > 0 || diagnostics.length > 0 ? undefined : zones;
+}
+
+const CREDENTIAL = /^[a-z][a-z0-9-]*$/;
+
+const records = (n: number) => `${n} record${n === 1 ? '' : 's'}`;
+
+interface Imported {
+  code: 0 | 1;
+  /** Set whenever a zone file was written, valid or not. */
+  file?: string;
+  credential: string;
+}
+
+/**
+ * Write `<zones>/<zone>.yaml` from the live zone (read token only) or
+ * from a cf-dns file (offline). Never overwrites. A file that breaks the
+ * zone rules is still written, with its problems reported and exit 1:
+ * it is the zone as it is.
+ */
+async function importZone(args: Args, io: Io): Promise<Imported> {
+  const zone = args.names[0]!;
+  const credential = typeof args.values.credential === 'string' ? args.values.credential : 'default';
+  if (!CREDENTIAL.test(credential)) {
+    io.err(`zonekeeper: credential "${credential}" must be lowercase letters, digits and -, starting with a letter\n`);
+    return { code: 1, credential };
+  }
+  const dir = resolve(io.cwd, typeof args.values.zones === 'string' ? args.values.zones : 'zones');
+  const file = join(dir, `${zone}.yaml`);
+  if (existsSync(file)) {
+    io.err(`zonekeeper: ${shownPath(io, file)} already exists; import never overwrites a zone file\n`);
+    return { code: 1, credential };
+  }
+
+  const source = args.values['from-cf-dns'];
+  let result: { zone: ZoneFile; skipped: string[] };
+  try {
+    if (typeof source === 'string') {
+      let raw: string;
+      try {
+        raw = readFileSync(resolve(io.cwd, source), 'utf8');
+      } catch {
+        throw new Error(`cannot read ${source}`);
+      }
+      result = { zone: fromCfDns(parseYaml(raw), zone, credential), skipped: [] };
+    } else {
+      const token = readToken(io.env, credential, 'read');
+      const id = await resolveZoneId(zone, undefined, token, io.fetch);
+      result = importLive(zone, id, credential, await new CloudflareDns(id, token, io.fetch).listRecords());
+    }
+  } catch (error) {
+    io.err(`zonekeeper: ${zone}: ${(error as Error).message}\n`);
+    return { code: 1, credential };
+  }
+
+  const text = writeZone(result.zone);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text, 'utf8');
+  io.out(`✔ wrote ${records(result.zone.records.length)} to ${shownPath(io, file)}\n`);
+  if (result.skipped.length > 0) {
+    io.out(
+      `skipped ${records(result.skipped.length)} Zonekeeper can't describe yet: ${result.skipped.join(', ')}\n` +
+        '  skipped records stay untouched in Cloudflare and show as undeclared in every plan\n',
+    );
+  }
+
+  // parsing text this module just wrote cannot fail
+  const parsed = parseZoneText(text, file) as Extract<ReturnType<typeof parseZoneText>, { ok: true }>;
+  const diagnostics = validateZone(parsed.zone);
+  if (diagnostics.length > 0) {
+    reportDiagnostics(diagnostics, io);
+    io.err(`zonekeeper: ${zone}: the zone breaks the rules above; fix the records in Cloudflare or in the file\n`);
+    return { code: 1, file, credential };
+  }
+  io.out(`Next: review each record's protected reason, then hand records over with zonekeeper promote ${zone}\n`);
+  return { code: 0, file, credential };
 }
 
 function tokensFor(zones: ZoneEntry[], mode: TokenMode, io: Io): string[] | undefined {

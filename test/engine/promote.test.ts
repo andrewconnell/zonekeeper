@@ -47,6 +47,77 @@ describe('promoteText', () => {
     expect(result.text).toBe(before);
   });
 
+  it('leaves every byte it does not flip as the user wrote it', () => {
+    const styled = [
+      'zone:    example.com   # aligned',
+      'credential: default',
+      'records:',
+      '- name:   b   # aligned',
+      '  type: TXT',
+      '  content: >-',
+      '    folded',
+      '    text',
+      '  tags: [a:1,   b:2]',
+      '  managed: true',
+      '',
+      '- {name: www, type: CNAME, content: example.net, managed: false, protected: "imported, not yet reviewed"}',
+      '- name: c',
+      '  type: A',
+      '  content: 192.0.2.3',
+      '  managed: false',
+      '',
+      '  # kept because the reason goes',
+      '  protected: imported, not yet reviewed   # checked',
+      '- protected: imported, not yet reviewed',
+      '  name: d',
+      '  type: A',
+      '  content: 192.0.2.4',
+      '  managed: false',
+      '',
+    ].join('\r\n');
+    const expected = styled
+      .replace('managed: false, protected: "imported, not yet reviewed"}', 'managed: true}')
+      .replace(
+        '  managed: false\r\n\r\n  # kept because the reason goes\r\n  protected: imported, not yet reviewed   # checked\r\n',
+        '\r\n  # kept because the reason goes\r\n  managed: true   # checked\r\n',
+      )
+      .replace('- protected: imported, not yet reviewed\r\n  name: d', '- name: d')
+      .replace('192.0.2.4\r\n  managed: false', '192.0.2.4\r\n  managed: true');
+    const { text, flipped } = promoteText(styled, ZONE, {});
+    expect(flipped.map((f) => f.label)).toEqual(['CNAME www', 'A c', 'A d']);
+    expect(text).toBe(expected);
+  });
+
+  it('keeps comments when managed comes first or protected leads a flow map', () => {
+    const text = [
+      'zone: example.com',
+      'credential: default',
+      'records:',
+      '  - managed: false',
+      '    name: e',
+      '    type: A',
+      '    content: 192.0.2.5',
+      '    # why it was protected',
+      '    protected: imported, not yet reviewed',
+      '  - {protected: "imported, not yet reviewed", name: f, type: A, content: 192.0.2.6, managed: false}',
+      '',
+    ].join('\n');
+    expect(promoteText(text, ZONE, {}).text).toBe(
+      [
+        'zone: example.com',
+        'credential: default',
+        'records:',
+        '  - managed: true',
+        '    # why it was protected',
+        '    name: e',
+        '    type: A',
+        '    content: 192.0.2.5',
+        '  - {name: f, type: A, content: 192.0.2.6, managed: true}',
+        '',
+      ].join('\n'),
+    );
+  });
+
   it('shows data for a data-typed record', () => {
     const srv = [
       'zone: example.com',

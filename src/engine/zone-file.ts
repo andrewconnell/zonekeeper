@@ -31,7 +31,14 @@ export function loadZoneFile(file: string): LoadResult {
   } catch (cause) {
     throw new Error(`cannot read zone file at ${file}`, { cause });
   }
+  return parseZoneText(raw, file);
+}
 
+/**
+ * Parse zone file text as if it had been read from `file`, so a file
+ * can be checked before it is written.
+ */
+export function parseZoneText(raw: string, file: string): LoadResult {
   const lineCounter = new LineCounter();
   const doc = parseDocument(raw, { lineCounter });
   const at = (offset: number): Position => {

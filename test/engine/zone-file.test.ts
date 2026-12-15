@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadZoneFile, type LoadedZone } from '../../src/engine/zone-file.ts';
+import { loadZoneFile, parseZoneText, type LoadedZone } from '../../src/engine/zone-file.ts';
 
 const fixture = (name: string) => join(import.meta.dirname, '..', 'fixtures', name);
 
@@ -69,5 +69,21 @@ describe('LoadedZone.locate', () => {
 
   it('falls back to the value search when the parent is a list', () => {
     expect(zone.locate(['records', 1], { key: true })).toEqual({ line: 9, column: 5 });
+  });
+});
+
+describe('parseZoneText', () => {
+  it('parses text and names the file it came from', () => {
+    const result = parseZoneText('zone: example.com\n', 'x.yaml');
+    if (!result.ok) throw new Error('expected text to parse');
+    expect(result.zone.file).toBe('x.yaml');
+    expect((result.zone.data as { zone: string }).zone).toBe('example.com');
+  });
+
+  it('reports a syntax error against the named file', () => {
+    const result = parseZoneText('zone: [example.com\n', 'x.yaml');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.diagnostics[0]!.file).toBe('x.yaml');
   });
 });

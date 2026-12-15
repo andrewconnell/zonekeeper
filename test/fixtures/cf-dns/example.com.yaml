@@ -1,0 +1,56 @@
+# Declarative state for the example.com DNS zone, in the cf-dns shape.
+#
+# A header comment that the conversion does not carry over.
+
+zone: example.com
+zoneId: 0123456789abcdef0123456789abcdef
+records:
+  - name: "@"
+    type: A
+    content: 192.0.2.1
+    proxied: true
+    comment: "apex record"
+    managed: true
+
+  - name: "_domainconnect"
+    type: CNAME
+    content: connect.example.net
+    proxied: false
+    comment: "Simplify DNS configuration"
+    managed: false
+    protected: "the DNS provider rewrites this out-of-band"
+
+  - name: "@"
+    type: MX
+    content: mail.example.net
+    priority: 10
+    ttl: 3600
+    comment: "mail"
+    managed: false
+    protected: "production mail delivery"
+
+  - name: "_mcp._agents"
+    type: SVCB
+    data:
+      priority: 1
+      target: www.example.com.
+      value: 'alpn="\"h2,h3\"" port="443"'
+    comment: "DNS-AID MCP endpoint"
+    managed: true
+
+  - name: "_sip._tcp"
+    type: SRV
+    data:
+      priority: 10
+      weight: 1
+      port: 443
+      target: sip.example.net
+    managed: true
+
+  - name: "old"
+    type: CNAME
+    content: example.net
+    proxied: false
+    comment: "retired"
+    managed: true
+    state: absent

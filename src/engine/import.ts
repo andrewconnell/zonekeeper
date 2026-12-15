@@ -102,3 +102,48 @@ export function importLive(
     skipped: skipped.sort(),
   };
 }
+
+/** The record keys cf-dns zone files use; Zonekeeper's are a superset. */
+const CF_DNS_KEYS = [
+  'name', 'type', 'content', 'data', 'priority', 'proxied', 'ttl', 'comment', 'managed', 'protected', 'state',
+] as const;
+
+const isMapping = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * A cf-dns `zone.yaml`, already parsed, as a zone file that keeps every
+ * managed and protected choice. Offline. The result still goes through
+ * the usual validation; this checks only enough shape to say clearly
+ * that a file is not a cf-dns zone file.
+ */
+export function fromCfDns(data: unknown, zone: string, credential: string): ZoneFile {
+  if (
+    !isMapping(data) ||
+    typeof data.zone !== 'string' ||
+    !Array.isArray(data.records) ||
+    !data.records.every(isMapping)
+  ) {
+    throw new Error('not a cf-dns zone file: expected zone and a list of records');
+  }
+  if (data.zone !== zone) throw new Error(`the cf-dns file is for zone ${data.zone}, not ${zone}`);
+
+  const records = (data.records as Array<Record<string, unknown>>).map((source) => {
+    const record: Record<string, unknown> = {};
+    for (const key of CF_DNS_KEYS) if (source[key] !== undefined) record[key] = source[key];
+    const declared = record as unknown as DeclaredRecord;
+    if (isServiceBinding(declared.type) && isMapping(declared.data)) {
+      declared.data = declaredData(declared.type, declared.data);
+    }
+    return declared;
+  });
+
+  return {
+    zone,
+    ...(typeof data.zoneId === 'string' ? { zoneId: data.zoneId } : {}),
+    credential,
+    // cf-dns required exactly one MX
+    checks: { mail: 'present' },
+    records,
+  };
+}

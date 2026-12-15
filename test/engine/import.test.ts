@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildPlan } from '../../src/engine/diff.ts';
-import { importLive } from '../../src/engine/import.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { fromCfDns, importLive } from '../../src/engine/import.ts';
 import { GENERIC_REASON, protectedReason } from '../../src/engine/recognize.ts';
 import { hasDrift, type LiveRecord, type RecordType } from '../../src/engine/types.ts';
 import { validateSchema } from '../../src/engine/validate.ts';
@@ -146,5 +149,60 @@ describe('importLive', () => {
     expect(result.skipped).toEqual(['HTTPS doh', 'PTR 1.2', 'TLSA _25._tcp.mail']);
     expect(result.zone.records).toHaveLength(zoneRecords.length);
     expect(validateSchema(result.zone)).toEqual([]);
+  });
+});
+
+describe('fromCfDns', () => {
+  const source = parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'cf-dns', 'example.com.yaml'), 'utf8')) as {
+    records: Array<Record<string, unknown>>;
+  };
+
+  it('keeps every record and every choice, in source order', () => {
+    const zone = fromCfDns(source, 'example.com', 'default');
+    expect(zone.zone).toBe('example.com');
+    expect(zone.zoneId).toBe(ID);
+    expect(zone.credential).toBe('default');
+    expect(zone.checks).toEqual({ mail: 'present' });
+    expect(zone.records.map((r) => `${r.name} ${r.type}`)).toEqual(source.records.map((r) => `${r.name as string} ${r.type as string}`));
+    for (const [index, record] of zone.records.entries()) {
+      if (record.type === 'SVCB') continue;
+      expect(record).toEqual(source.records[index]);
+    }
+    expect(validateSchema(zone)).toEqual([]);
+  });
+
+  it('turns an SVCB value string into params', () => {
+    const svcb = fromCfDns(source, 'example.com', 'default').records.find((r) => r.type === 'SVCB')!;
+    expect(svcb.data).toEqual({ priority: 1, target: 'www.example.com.', params: { alpn: ['h2', 'h3'], port: 443 } });
+    expect(svcb).toMatchObject({ managed: true, comment: 'DNS-AID MCP endpoint' });
+  });
+
+  it('gives a record with no comment no comment', () => {
+    const srv = fromCfDns(source, 'example.com', 'default').records.find((r) => r.type === 'SRV')!;
+    expect(srv).not.toHaveProperty('comment');
+  });
+
+  it('drops keys cf-dns never had', () => {
+    const extra = { ...source, records: [{ ...source.records[0], colour: 'blue' }] };
+    expect(fromCfDns(extra, 'example.com', 'personal').records[0]).not.toHaveProperty('colour');
+  });
+
+  it('looks the zone up by name when the source pins no zoneId', () => {
+    const { zoneId: _, ...unpinned } = source as { zoneId?: string };
+    expect(fromCfDns(unpinned, 'example.com', 'default')).not.toHaveProperty('zoneId');
+  });
+
+  it('refuses a file for another zone', () => {
+    expect(() => fromCfDns(source, 'example.org', 'default')).toThrow(/zone example\.com, not example\.org/);
+  });
+
+  it.each([
+    ['a map without zone or records', { foo: 'bar' }],
+    ['nothing', null],
+    ['a list', []],
+    ['records that are not a list', { zone: 'example.com', records: 'x' }],
+    ['a record that is not a map', { zone: 'example.com', records: ['x'] }],
+  ])('refuses %s', (_, data) => {
+    expect(() => fromCfDns(data, 'example.com', 'default')).toThrow(/not a cf-dns zone file/);
   });
 });

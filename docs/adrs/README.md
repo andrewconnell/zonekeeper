@@ -12,6 +12,8 @@ Architecture decisions for Zonekeeper. Use the [template](0000-adr-template.md) 
 | --- | --- | --- | --- |
 | [0001](0001-three-state-record-safety-model.md) | Three-state record safety model with deletion only by explicit state | Accepted | managed, protected, undeclared, Cloudflare-owned, `state: absent`, reviewed-plan fingerprint, no deletion by omission |
 | [0002](0002-cloudflare-only-no-hosted-infrastructure.md) | Cloudflare only, with no hosted infrastructure | Accepted | one provider, one API module, no service, no GitHub App, consumer-owned workflow |
+| [0009](0009-promote-edits-the-yaml-token-stream.md) | Promote edits the zone file's YAML tokens in place | Accepted | `promote`, CST, layout preservation, comments, reviewable diff |
+| [0010](0010-import-covers-only-supported-record-types.md) | Import covers only the record types the zone file can describe | Accepted | `import`, skipped records, undeclared, PTR, TLSA, `dohpath` |
 
 ## Build & release
 

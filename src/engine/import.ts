@@ -25,12 +25,13 @@ function declaredData(type: RecordType, data: RecordData): RecordData {
 
 /**
  * TXT content without Cloudflare's surrounding quotes when that loses
- * nothing; a value with quotes inside (several strings) stays as it is.
+ * nothing. A value with quotes inside (several strings), or with spaces
+ * at either end that the comparison would trim, stays as it is.
  */
 function declaredContent(record: LiveRecord): string {
   if (record.type !== 'TXT') return record.content;
   const bare = unquote(record.content);
-  return bare.includes('"') ? record.content : bare;
+  return bare.includes('"') || bare !== bare.trim() ? record.content : bare;
 }
 
 function toDeclared(record: LiveRecord, zone: string): DeclaredRecord {

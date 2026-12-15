@@ -49,6 +49,7 @@ const zoneRecords: LiveRecord[] = [
   }),
   live('HTTPS', '@', { content: '', data: { priority: 1, target: '.', value: 'alpn="h3,h2" port="443"' }, priority: 1 }),
   live('NS', 'sub', { content: 'ns1.example.net' }),
+  live('TXT', 'padded', { content: '"  padded  "', proxied: undefined }),
 ];
 
 const run = (records: LiveRecord[]) => importLive(ZONE, ID, 'default', records);
@@ -122,6 +123,7 @@ describe('importLive', () => {
       'blog CNAME',
       'child DS',
       'long TXT',
+      'padded TXT',
       'plain TXT',
       'sub NS',
       'www AAAA',

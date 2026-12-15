@@ -80,5 +80,6 @@ Follow-Up Actions:
 ## References
 
 - Design: [`docs/superpowers/specs/issue-008-20261214-import-promote-init-design.md`](../superpowers/specs/issue-008-20261214-import-promote-init-design.md)
+- PR: [#28](https://github.com/andrewconnell/zonekeeper/pull/28)
 - Issue: [#8](https://github.com/andrewconnell/zonekeeper/issues/8)
 - Related: [ADR 0001](0001-three-state-record-safety-model.md)

@@ -22,6 +22,17 @@ A declaration that targets a Cloudflare-owned record (a Workers custom domain, f
 
 Each plan also shows the zone's DNSSEC status, read-only. When a zone publishes DNS-AID `_agents` SVCB records and DNSSEC is not active, the plan warns: scanners treat those records as unvalidated without it. Zonekeeper never changes DNSSEC or any other zone setting; enabling it stays a manual step in Cloudflare.
 
+## Getting started
+
+Start from a zone that already works. Nothing Zonekeeper does at this stage can change it.
+
+1. Create the read token (see [Credentials and tokens](#credentials-and-tokens)) and set it: `export ZONEKEEPER_DEFAULT_READ=...`.
+1. Run `zonekeeper init example.com`. It writes `zones/example.com.yaml` with every record `managed: false` and a `protected` reason, and prints the tokens and secrets to create. The first `plan` shows no changes. Records the zone file cannot describe yet (such as PTR or TLSA) are left out and listed; they stay untouched in Cloudflare and show as undeclared in every plan.
+1. Review the reasons. Records Zonekeeper recognizes (MX, SPF, DMARC, DKIM, domain verification, Domain Connect) say why they matter; the rest read `imported, not yet reviewed`.
+1. Hand records over with `zonekeeper promote example.com`, which sets `managed: true` on every record still marked `imported, not yet reviewed`. Use `--name` and `--type` to hand over one record whatever its reason. Promote edits the file in place and keeps your comments.
+
+Coming from cf-dns? `zonekeeper import example.com --from-cf-dns infra/cf-dns/zone.yaml` converts the file offline, keeping every managed and protected choice.
+
 ## Zone files
 
 One file per zone, named after the zone, in a `zones/` folder (or any folder you pass with `--zones`):
@@ -78,7 +89,7 @@ Create both as custom tokens limited to the zones they serve:
 
 | Token | Permission | Used by |
 | --- | --- | --- |
-| `ZONEKEEPER_<NAME>_READ` | `Zone` → `DNS` → `Read` | `plan`, `snapshot` |
+| `ZONEKEEPER_<NAME>_READ` | `Zone` → `DNS` → `Read` | `plan`, `snapshot`, `import`, `init` |
 | `ZONEKEEPER_<NAME>_EDIT` | `Zone` → `DNS` → `Edit` | `apply` (reads and writes) |
 
 `Zone` → `DNS` → `Read` is all the read token needs: it covers looking a zone up by name (`GET /zones?name=`), reading it by a pinned `zoneId`, and listing its records. It also covers reading the zone's DNSSEC status (`GET /zones/{id}/dnssec`). No `Zone` → `Zone` permission is required. Confirmed on 2026-12-13 against live zones with a DNS-only token, which Cloudflare refused for a zone settings read.
@@ -91,8 +102,12 @@ Create both as custom tokens limited to the zones they serve:
 | `zonekeeper plan [zone...] [--json] [--exit-code]` | read | Diffs each live zone against its file. `--exit-code` exits 2 when anything differs. |
 | `zonekeeper apply [zone...]` | edit | Applies managed changes only, one zone at a time, then re-plans and fails if any managed change did not take. Stops at the first failing zone. |
 | `zonekeeper snapshot <zone> [--out <path>]` | read | The live records as JSON. |
+| `zonekeeper import <zone> [--credential <name>]` | read | Writes `<zones>/<zone>.yaml` from the live zone with every record protected. Never overwrites. |
+| `zonekeeper import <zone> --from-cf-dns <path>` | none | Converts a cf-dns `zone.yaml`, keeping every managed and protected choice. |
+| `zonekeeper promote <zone> [--name <n>] [--type <t>]` | none | Hands protected records to Zonekeeper by setting `managed: true`, keeping the file's comments. |
+| `zonekeeper init <zone> [--credential <name>]` | read | Runs `import`, then prints the tokens and secrets to create. |
 
-Every command takes `--zones <dir>` (default `zones`), validates every zone it touches and reads every token it needs before the first network call, and does nothing if any of that fails. Exit codes: 0 clean, 1 error, 2 drift (`plan --exit-code` only). In GitHub Actions, validation problems are also written as annotations on the zone file.
+Every command takes `--zones <dir>` (default `zones`). Every command except `import` and `init`, which write a new file, validates every zone it touches and reads every token it needs before the first network call, and does nothing if any of that fails. Exit codes: 0 clean, 1 error, 2 drift (`plan --exit-code` only). In GitHub Actions, validation problems are also written as annotations on the zone file.
 
 ## Learn more
 

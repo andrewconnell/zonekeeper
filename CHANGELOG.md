@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/andrewconnell/zonekeeper/compare/v0.6.0...v0.7.0) (2026-12-16)
+
+
+### Features
+
+* import, promote and init commands (PR [#28](https://github.com/andrewconnell/zonekeeper/issues/28)) ([33fbe8a](https://github.com/andrewconnell/zonekeeper/commit/33fbe8a72a73d694b636e7cd34817ca28080519e)), closes [#8](https://github.com/andrewconnell/zonekeeper/issues/8)
+
 ## [0.6.0](https://github.com/andrewconnell/zonekeeper/compare/v0.5.0...v0.6.0) (2026-12-14)
 
 

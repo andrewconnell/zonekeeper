@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAndVerify, planZone } from '../../src/engine/reconcile.ts';
+import { applyPlanned, planZone } from '../../src/engine/reconcile.ts';
 import type { DeclaredRecord, DnsApi, LiveRecord, ZoneFile } from '../../src/engine/types.ts';
 
 const ZONE = 'example.com';
@@ -61,18 +61,30 @@ function memoryZone(initial: LiveRecord[], honourWrites = true, dnssec = 'active
   return zone;
 }
 
-describe('applyAndVerify', () => {
-  it('applies the managed plan and returns it with the counts', async () => {
+describe('applyPlanned', () => {
+  it('applies the managed plan and returns the counts', async () => {
     const api = memoryZone([]);
-    const { plan, result } = await applyAndVerify(zoneWith([www]), api);
-    expect(plan.managed.map((item) => item.action)).toEqual(['create']);
+    const plan = await planZone(zoneWith([www]), api);
+    const result = await applyPlanned(zoneWith([www]), plan, api);
     expect(result).toEqual({ created: 1, updated: 0, deleted: 0 });
+    expect(api.records.map((r) => r.name)).toEqual(['www.example.com']);
+  });
+
+  it('applies the given plan, not a fresh one', async () => {
+    const api = memoryZone([]);
+    const zone = zoneWith([www]);
+    const plan = await planZone(zone, api);
+    const other: DeclaredRecord = { ...www, name: 'other' };
+    // the zone file gained a record after the plan was made: only the
+    // planned create is written, and the re-plan catches the rest
+    await expect(applyPlanned(zoneWith([www, other]), plan, api)).rejects.toThrow(/create A other/);
     expect(api.records.map((r) => r.name)).toEqual(['www.example.com']);
   });
 
   it('fails, naming each leftover, when a write did not take', async () => {
     const api = memoryZone([], false);
-    await expect(applyAndVerify(zoneWith([www]), api)).rejects.toThrow(
+    const plan = await planZone(zoneWith([www]), api);
+    await expect(applyPlanned(zoneWith([www]), plan, api)).rejects.toThrow(
       /post-apply verification failed: 1 managed change\(s\) remain:\n {2}- create A www/,
     );
   });
@@ -87,7 +99,7 @@ describe('applyAndVerify', () => {
       comment: null,
     };
     const api = memoryZone([undeclared]);
-    const { result } = await applyAndVerify(zoneWith([www]), api);
+    const result = await applyPlanned(zoneWith([www]), await planZone(zoneWith([www]), api), api);
     expect(result.deleted).toBe(0);
     expect(api.records.map((r) => r.id)).toContain('r1');
   });
@@ -137,8 +149,17 @@ describe('planZone', () => {
     expect((await planZone(zoneWith([absent]), memoryZone([], true, 'disabled'))).warnings).toEqual([]);
   });
 
-  it('is what applyAndVerify plans with', async () => {
-    const { plan } = await applyAndVerify(zoneWith([www]), memoryZone([], true, 'disabled'));
-    expect(plan.dnssec).toBe('disabled');
+  it('uses the given live records without listing', async () => {
+    const api = memoryZone([]);
+    let listed = 0;
+    const list = api.listRecords.bind(api);
+    api.listRecords = async () => {
+      listed += 1;
+      return list();
+    };
+    const given: LiveRecord = { id: 'r1', name: 'www.example.com', type: 'A', content: '192.0.2.1', proxied: true, ttl: 1, comment: null };
+    const plan = await planZone(zoneWith([www]), api, [given]);
+    expect(listed).toBe(0);
+    expect(plan.managed[0]!.action).toBe('noop');
   });
 });

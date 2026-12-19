@@ -193,6 +193,23 @@ describe('zonekeeper plan', () => {
     expect((await call(['plan'], { env: TOKENS, fetch: fakeCloudflare(zones).fetch })).code).toBe(0);
   });
 
+  it('exits 1 with --expect-no-changes and names the zones with managed changes', async () => {
+    const zones = inSync();
+    zones[0]!.records[1]!.content = '192.0.2.9';
+    const { code, err } = await call(['plan', '--expect-no-changes'], { env: TOKENS, fetch: fakeCloudflare(zones).fetch });
+    expect(code).toBe(1);
+    expect(err).toBe('zonekeeper: expected no managed changes, but example.com has 1\n');
+  });
+
+  it('exits 0 with --expect-no-changes when only protected or undeclared records differ', async () => {
+    const zones = inSync();
+    zones[0]!.records[0]!.content = 'mail.example.org';
+    zones[1]!.records.push(live({ id: 'extra', name: 'extra.example.net' }));
+    const { code, err } = await call(['plan', '--expect-no-changes'], { env: TOKENS, fetch: fakeCloudflare(zones).fetch });
+    expect(err).toBe('');
+    expect(code).toBe(0);
+  });
+
   it('names every missing token before touching the network', async () => {
     const cf = fakeCloudflare(inSync());
     const { code, err } = await call(['plan'], { env: {}, fetch: cf.fetch });
@@ -263,7 +280,40 @@ describe('zonekeeper apply', () => {
     const { code, err } = await call(['apply'], { env: TOKENS, fetch: cf.fetch });
     expect(code).toBe(1);
     expect(err).toBe('zonekeeper: example.com: Cloudflare API 500: 500: write refused\n');
-    expect(cf.calls.some((c) => c.token === 'side-edit')).toBe(false);
+    // every zone is planned before any write, but nothing is written to the next one
+    expect(cf.calls.some((c) => c.token === 'side-edit' && c.method !== 'GET')).toBe(false);
+  });
+
+  it('plans every zone before writing any', async () => {
+    const zones = inSync();
+    zones[0]!.records = zones[0]!.records.filter((r) => r.id !== 'www');
+    zones[1]!.name = 'example.org';
+    const cf = fakeCloudflare(zones);
+    const { code } = await call(['apply'], { env: TOKENS, fetch: cf.fetch });
+    expect(code).toBe(1);
+    expect(cf.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+
+  it('fails before any write when --expected-fingerprint does not match', async () => {
+    const zones = inSync();
+    zones[0]!.records = zones[0]!.records.filter((r) => r.id !== 'www');
+    const cf = fakeCloudflare(zones);
+    const wrong = `zk1:${'0'.repeat(64)}`;
+    const { code, err } = await call(['apply', '--expected-fingerprint', wrong], { env: TOKENS, fetch: cf.fetch });
+    expect(code).toBe(1);
+    expect(err).toMatch(new RegExp(`the plan's fingerprint is zk1:[0-9a-f]{64}, expected ${wrong}; nothing was written`));
+    expect(cf.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+
+  it('applies when --expected-fingerprint matches the plan', async () => {
+    const zones = inSync();
+    zones[0]!.records = zones[0]!.records.filter((r) => r.id !== 'www');
+    const planned = await call(['apply', '--expected-fingerprint', 'zk1:x'], { env: TOKENS, fetch: fakeCloudflare(structuredClone(zones)).fetch });
+    const expected = /fingerprint is (zk1:[0-9a-f]{64})/.exec(planned.err)![1]!;
+    const cf = fakeCloudflare(zones);
+    const { code, out } = await call(['apply', '--expected-fingerprint', expected], { env: TOKENS, fetch: cf.fetch });
+    expect(code).toBe(0);
+    expect(out).toContain('✔ example.com: created 1, updated 0, deleted 0; post-apply verification clean\n');
   });
 
   it('needs the edit tokens, not the read ones', async () => {

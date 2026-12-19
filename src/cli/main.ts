@@ -7,7 +7,8 @@ import { credentialEnv, readToken, type TokenMode } from '../engine/credentials.
 import { formatDiagnostic, githubAnnotation, type Diagnostic } from '../engine/diagnostics.ts';
 import { fromCfDns, importLive } from '../engine/import.ts';
 import { promoteText } from '../engine/promote.ts';
-import { applyAndVerify, planZone } from '../engine/reconcile.ts';
+import { fingerprint, managedCount } from '../engine/fingerprint.ts';
+import { applyPlanned, planZone } from '../engine/reconcile.ts';
 import { renderMarkdown } from '../engine/render.ts';
 import { hasDrift, type Plan, type ZoneFile } from '../engine/types.ts';
 import { validateZone } from '../engine/validate.ts';
@@ -48,6 +49,8 @@ const USAGE =
   'Options:\n' +
   '  --zones <dir>        folder of <zone>.yaml files (default: zones)\n' +
   '  --exit-code          plan exits 2 when anything differs\n' +
+  '  --expect-no-changes  plan exits 1 when any zone has a managed change\n' +
+  '  --expected-fingerprint <f>  apply writes nothing unless the plan has this fingerprint\n' +
   '  --credential <name>  the token pair a new zone file uses (default: default)\n' +
   '\n' +
   'Tokens come from ZONEKEEPER_<CREDENTIAL>_READ (plan, snapshot, import, init) and\n' +
@@ -56,8 +59,8 @@ const USAGE =
 const ZONES = { zones: { type: 'string' } } as const;
 const COMMANDS: Record<string, ParseArgsOptionsConfig> = {
   validate: ZONES,
-  plan: { ...ZONES, json: { type: 'boolean' }, 'exit-code': { type: 'boolean' } },
-  apply: ZONES,
+  plan: { ...ZONES, json: { type: 'boolean' }, 'exit-code': { type: 'boolean' }, 'expect-no-changes': { type: 'boolean' } },
+  apply: { ...ZONES, 'expected-fingerprint': { type: 'string' } },
   snapshot: { ...ZONES, out: { type: 'string' } },
   import: { ...ZONES, credential: { type: 'string' }, 'from-cf-dns': { type: 'string' } },
   promote: { ...ZONES, name: { type: 'string' }, type: { type: 'string' } },
@@ -157,16 +160,40 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
       } else {
         io.out(Object.entries(plans).map(([name, plan]) => renderMarkdown(plan, name)).join('\n'));
       }
+      if (args.values['expect-no-changes'] === true) {
+        const changed = Object.entries(plans)
+          .map(([name, plan]) => [name, managedCount({ [name]: plan })] as const)
+          .filter(([, n]) => n > 0);
+        if (changed.length > 0) {
+          io.err(`zonekeeper: expected no managed changes, but ${changed.map(([name, n]) => `${name} has ${n}`).join(', ')}\n`);
+          return 1;
+        }
+      }
       return args.values['exit-code'] === true && Object.values(plans).some(hasDrift) ? 2 : 0;
     }
 
-    // apply: one zone at a time, stopping at the first failure so a bad
-    // token or a failed verification never rolls on to the next zone.
+    // apply: plan every zone first, so a bad token, a wrong zone or a
+    // fingerprint mismatch stops the run before anything is written; then
+    // write exactly those plans, one zone at a time, stopping at the first
+    // failure.
+    const planned: { entry: ZoneEntry; api: CloudflareDns; plan: Plan }[] = [];
     for (const [index, entry] of zones.entries()) {
       zone = entry.zone.zone;
       const api = await connect(entry, tokens[index]!, io);
-      const { plan, result } = await applyAndVerify(entry.zone, api);
-      io.out(renderMarkdown(plan, zone));
+      planned.push({ entry, api, plan: await planZone(entry.zone, api) });
+    }
+    for (const { entry, plan } of planned) io.out(renderMarkdown(plan, entry.zone.zone));
+    const expected = args.values['expected-fingerprint'];
+    if (typeof expected === 'string') {
+      const actual = fingerprint(Object.fromEntries(planned.map(({ entry, plan }) => [entry.zone.zone, plan])));
+      if (actual !== expected) {
+        io.err(`zonekeeper: the plan's fingerprint is ${actual}, expected ${expected}; nothing was written\n`);
+        return 1;
+      }
+    }
+    for (const { entry, api, plan } of planned) {
+      zone = entry.zone.zone;
+      const result = await applyPlanned(entry.zone, plan, api);
       io.out(
         `✔ ${zone}: created ${result.created}, updated ${result.updated}, deleted ${result.deleted}; post-apply verification clean\n`,
       );

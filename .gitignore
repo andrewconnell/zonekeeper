@@ -1,7 +1,9 @@
 .DS_Store
 node_modules/
 .build/
-dist/
+# the CLI's tsc output; the Action's bundle is committed (GitHub runs it)
+dist/*
+!dist/action/
 *.log
 *.local.*
 .env

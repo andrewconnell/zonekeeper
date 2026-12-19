@@ -20,7 +20,13 @@ export interface GuardResult {
 // so each extension needs its own entry. The live test fails on an
 // entry that no longer covers any JavaScript, so delete an entry when
 // its file converts.
-export const ALLOWLIST: readonly AllowlistEntry[] = [];
+export const ALLOWLIST: readonly AllowlistEntry[] = [
+  {
+    glob: 'dist/action/index.js',
+    reason:
+      'GitHub runs a JavaScript Action from committed JavaScript; this is the esbuild bundle of src/action/ (scripts/bundle-action.mts), checked against a fresh build in CI',
+  },
+];
 
 const JAVASCRIPT = /\.(?:js|mjs|cjs|jsx)$/i;
 

@@ -18,6 +18,10 @@ on:
     paths:
       - 'src/**'
       - 'test/**'
+      - 'dist/action/**'
+      - 'action.yml'
+      - 'examples/**'
+      - 'scripts/bundle-action.mts'
       - 'package.json'
       - 'package-lock.json'
       - 'tsconfig.json'
@@ -71,6 +75,24 @@ jobs:
       # the built bin, as npm would run it
       - name: 🚬  Smoke-test the built bin
         run: node dist/cli/bin.js --version
+
+      # GitHub runs the committed bundle, not the source: fail when it
+      # is stale (or missing) against the build that just ran
+      - name: 📦  Check the committed Action bundle
+        if: matrix.node == '24.x'
+        run: |
+          if [ -n "$(git status --porcelain -- dist/action)" ]; then
+            git status --short -- dist/action
+            echo "::error file=dist/action/index.js::the committed bundle does not match a fresh build: run npm run build and commit dist/action"
+            exit 1
+          fi
+
+      # the bundled Action, as GitHub would run it
+      - name: 🚬  Smoke-test the Action bundle
+        env:
+          INPUT_COMMAND: validate
+          INPUT_ZONES: examples/zones
+        run: node dist/action/index.js
 
       - name: 🧪  Run tests with coverage
         run: npm run test:coverage

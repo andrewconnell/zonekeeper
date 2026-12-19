@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { run } from '../../src/cli/main.ts';
 import { packageVersion } from '../../src/version.ts';
+import { renderWorkflow } from '../../src/engine/workflow.ts';
 import type { LiveRecord } from '../../src/engine/types.ts';
 import { fakeCloudflare, type FakeZone } from '../helpers/fake-cloudflare.ts';
 
@@ -371,6 +372,12 @@ describe('paths outside the working directory', () => {
 });
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'zonekeeper-'));
+const mkdirp = (base: string, path: string) => {
+  const dir = join(base, path);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+const REF = 'abcdef0123456789abcdef0123456789abcdef01';
 const CF_DNS = join(FIXTURES, 'cf-dns');
 
 /** example.net as the API returns it, with a PTR the zone file cannot describe. */
@@ -600,16 +607,129 @@ describe('zonekeeper init', () => {
   it('imports, then prints the token and secret setup', async () => {
     const cwd = tmp();
     const cf = fakeCloudflare(importable());
-    const { code, out, err } = await call(['init', 'example.net', '--credential', 'personal'], { env: TOKENS, fetch: cf.fetch, cwd });
+    const { code, out, err } = await call(['init', 'example.net', '--credential', 'personal', '--action-ref', REF], { env: TOKENS, fetch: cf.fetch, cwd });
     expect(err).toBe('');
     expect(code).toBe(0);
     expect(existsSync(join(cwd, 'zones', 'example.net.yaml'))).toBe(true);
     expect(out.indexOf('✔ wrote')).toBeLessThan(out.indexOf('ZONEKEEPER_PERSONAL_READ'));
     expect(out).toContain('ZONEKEEPER_PERSONAL_READ: Zone → DNS → Read');
     expect(out).toContain('ZONEKEEPER_PERSONAL_EDIT: Zone → DNS → Edit');
-    expect(out).toContain('gh secret set ZONEKEEPER_PERSONAL_READ\n');
-    expect(out).toContain('gh secret set ZONEKEEPER_PERSONAL_EDIT\n');
-    expect(out).toContain('GitHub Action');
+    // the environment first, then the read token, then the fallback
+    const env = out.indexOf('gh secret set ZONEKEEPER_PERSONAL_EDIT --env zonekeeper-apply\n');
+    const read = out.indexOf('gh secret set ZONEKEEPER_PERSONAL_READ\n');
+    expect(out.indexOf('repos/{owner}/{repo}/environments/zonekeeper-apply')).toBeGreaterThan(0);
+    expect(env).toBeGreaterThan(out.indexOf('repos/{owner}/{repo}/environments/zonekeeper-apply'));
+    expect(read).toBeGreaterThan(env);
+    expect(out.indexOf('repository secret instead')).toBeGreaterThan(read);
+  });
+
+  it('writes the workflow, pinned to the given commit, for every credential in the folder', async () => {
+    const cwd = tmp();
+    cpSync(join(FIXTURES, 'zones', 'example.com.yaml'), join(mkdirp(cwd, 'zones'), 'example.com.yaml'));
+    const cf = fakeCloudflare(importable());
+    const { code, out } = await call(['init', 'example.net', '--action-ref', REF], { env: { ZONEKEEPER_DEFAULT_READ: 'r' }, fetch: cf.fetch, cwd });
+    expect(code).toBe(0);
+    const workflow = readFileSync(join(cwd, '.github', 'workflows', 'zonekeeper.yml'), 'utf8');
+    expect(workflow).toContain(`uses: andrewconnell/zonekeeper@${REF} # v${packageVersion()}`);
+    expect(workflow).toContain('ZONEKEEPER_DEFAULT_EDIT: ${{ secrets.ZONEKEEPER_DEFAULT_EDIT }}');
+    expect(workflow).toContain('ZONEKEEPER_PERSONAL_EDIT: ${{ secrets.ZONEKEEPER_PERSONAL_EDIT }}');
+    expect(workflow).toContain("      - 'zones/**'");
+    expect(out).toContain(`✔ wrote .github/workflows/zonekeeper.yml (zonekeeper v${packageVersion()}, ${REF.slice(0, 7)})\n`);
+  });
+
+  it('points the workflow at a --zones folder', async () => {
+    const cwd = tmp();
+    const cf = fakeCloudflare(importable());
+    const { code } = await call(['init', 'example.net', '--zones', 'infra/dns', '--action-ref', REF], { env: { ZONEKEEPER_DEFAULT_READ: 'r' }, fetch: cf.fetch, cwd });
+    expect(code).toBe(0);
+    expect(existsSync(join(cwd, 'infra', 'dns', 'example.net.yaml'))).toBe(true);
+    const workflow = readFileSync(join(cwd, '.github', 'workflows', 'zonekeeper.yml'), 'utf8');
+    expect(workflow).toContain("      - 'infra/dns/**'");
+    expect(workflow).toContain('          zones: infra/dns\n');
+  });
+
+  it('pins the commit of its own release tag when no --action-ref is given', async () => {
+    const cwd = tmp();
+    const cf = fakeCloudflare(importable());
+    const asked: string[] = [];
+    const fetchImpl = (async (input: string, init?: RequestInit) => {
+      if (String(input).startsWith('https://api.github.com/')) {
+        asked.push(String(input));
+        return new Response(JSON.stringify({ sha: REF }));
+      }
+      return cf.fetch(input, init);
+    }) as typeof fetch;
+    const { code } = await call(['init', 'example.net'], { env: { ZONEKEEPER_DEFAULT_READ: 'r' }, fetch: fetchImpl, cwd });
+    expect(code).toBe(0);
+    expect(asked).toEqual([`https://api.github.com/repos/andrewconnell/zonekeeper/commits/v${packageVersion()}`]);
+    expect(readFileSync(join(cwd, '.github', 'workflows', 'zonekeeper.yml'), 'utf8')).toContain(`@${REF} #`);
+  });
+
+  it('keeps the zone file and skips the workflow when its release cannot be found', async () => {
+    // not found, an answer that is no SHA, and offline
+    const answers = [
+      () => new Response('{}', { status: 404 }),
+      () => new Response(JSON.stringify({ sha: 'nope' })),
+      () => {
+        throw new TypeError('fetch failed');
+      },
+    ];
+    for (const answer of answers) {
+      const cwd = tmp();
+      const cf = fakeCloudflare(importable());
+      const fetchImpl = (async (input: string, init?: RequestInit) =>
+        String(input).startsWith('https://api.github.com/') ? answer() : cf.fetch(input, init)) as typeof fetch;
+      const { code, err } = await call(['init', 'example.net'], { env: { ZONEKEEPER_DEFAULT_READ: 'r' }, fetch: fetchImpl, cwd });
+      expect(code).toBe(1);
+      expect(existsSync(join(cwd, 'zones', 'example.net.yaml'))).toBe(true);
+      expect(existsSync(join(cwd, '.github', 'workflows', 'zonekeeper.yml'))).toBe(false);
+      expect(err).toBe(`zonekeeper: could not find the commit for zonekeeper v${packageVersion()}; re-run with --workflow --action-ref <sha>\n`);
+    }
+  });
+
+  it('leaves an existing workflow alone, adding only a new credential', async () => {
+    const cwd = tmp();
+    const file = join(mkdirp(cwd, '.github/workflows'), 'zonekeeper.yml');
+    writeFileSync(file, '# mine\njobs:\n  plan:\n    env:\n      ZONEKEEPER_DEFAULT_READ: x\n  apply:\n    env: {}\n  preview:\n    env: {}\n');
+    const cf = fakeCloudflare(importable());
+    const { code, out } = await call(['init', 'example.net', '--credential', 'personal'], { env: TOKENS, fetch: cf.fetch, cwd });
+    expect(code).toBe(0);
+    const text = readFileSync(file, 'utf8');
+    expect(text.startsWith('# mine\n')).toBe(true);
+    expect(text).toContain('ZONEKEEPER_PERSONAL_EDIT');
+    expect(out).toContain('✔ added to .github/workflows/zonekeeper.yml: jobs.plan.env.ZONEKEEPER_PERSONAL_READ, jobs.apply.env.ZONEKEEPER_PERSONAL_EDIT\n');
+    expect(out).toContain('add by hand (the job is not in the workflow):\n  jobs.drift.env.ZONEKEEPER_PERSONAL_READ: ${{ secrets.ZONEKEEPER_PERSONAL_READ }}\n');
+  });
+
+  it('leaves an existing workflow byte-identical when it has every credential', async () => {
+    const cwd = tmp();
+    const file = join(mkdirp(cwd, '.github/workflows'), 'zonekeeper.yml');
+    const original = renderWorkflow({ zonesDir: 'zones', credentials: ['default'], actionSha: REF, actionVersion: '0.0.1', zones: ['example.net'] });
+    writeFileSync(file, original);
+    const { code, out } = await call(['init', 'example.net'], { env: { ZONEKEEPER_DEFAULT_READ: 'r' }, fetch: fakeCloudflare(importable()).fetch, cwd });
+    expect(code).toBe(0);
+    expect(readFileSync(file, 'utf8')).toBe(original);
+    expect(out).toContain('.github/workflows/zonekeeper.yml already has every credential\n');
+  });
+
+  it('regenerates the workflow for an existing zone file with --workflow, without a token', async () => {
+    const cwd = tmp();
+    cpSync(join(FIXTURES, 'zones', 'example.com.yaml'), join(mkdirp(cwd, 'zones'), 'example.com.yaml'));
+    const file = join(mkdirp(cwd, '.github/workflows'), 'zonekeeper.yml');
+    writeFileSync(file, 'old\n');
+    const { code, out, err } = await call(['init', 'example.com', '--workflow', '--action-ref', REF], { cwd });
+    expect(err).toBe('');
+    expect(code).toBe(0);
+    expect(readFileSync(file, 'utf8')).toContain('ZONEKEEPER_PERSONAL_READ');
+    expect(out).not.toContain('gh secret set');
+  });
+
+  it('refuses a malformed --action-ref before writing anything', async () => {
+    const cwd = tmp();
+    const { code, err } = await call(['init', 'example.net', '--action-ref', 'v1'], { cwd });
+    expect(code).toBe(1);
+    expect(err).toBe('zonekeeper: --action-ref must be a full 40-character commit SHA, not "v1"\n');
+    expect(existsSync(join(cwd, 'zones'))).toBe(false);
   });
 
   it('prints no setup when the import did not write a file', async () => {
@@ -623,7 +743,7 @@ describe('zonekeeper init', () => {
     const cwd = tmp();
     const spf = live({ id: 'spf2', name: 'example.net', type: 'TXT', content: '"v=spf1 include:example.com -all"', proxied: undefined });
     const cf = fakeCloudflare(importable([spf]));
-    const { code, out, err } = await call(['init', 'example.net'], { env: { ZONEKEEPER_DEFAULT_READ: 'r' }, fetch: cf.fetch, cwd });
+    const { code, out, err } = await call(['init', 'example.net', '--action-ref', REF], { env: { ZONEKEEPER_DEFAULT_READ: 'r' }, fetch: cf.fetch, cwd });
     expect(code).toBe(1);
     expect(err).toContain('SPF');
     expect(out).toContain('gh secret set ZONEKEEPER_DEFAULT_EDIT');

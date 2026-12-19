@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 import { CloudflareDns, connectZone, resolveZoneId } from '../engine/cloudflare.ts';
@@ -12,6 +12,7 @@ import { applyPlanned, planZone } from '../engine/reconcile.ts';
 import { renderMarkdown } from '../engine/render.ts';
 import { hasDrift, type Plan, type ZoneFile } from '../engine/types.ts';
 import { validateZone } from '../engine/validate.ts';
+import { addCredentialEnv, APPLY_ENVIRONMENT, renderWorkflow, WORKFLOW_PATH } from '../engine/workflow.ts';
 import { writeZone } from '../engine/write-zone.ts';
 import { parseZoneText } from '../engine/zone-file.ts';
 import { loadZones, type ZoneEntry } from '../engine/zones.ts';
@@ -44,7 +45,8 @@ const USAGE =
   '  zonekeeper import <zone> --from-cf-dns <path>    convert a cf-dns zone.yaml, no network\n' +
   '  zonekeeper promote <zone> [--name <n>] [--type <t>]\n' +
   '                                                   hand protected records to Zonekeeper\n' +
-  '  zonekeeper init <zone> [--credential <name>]     import, then print the token setup\n' +
+  '  zonekeeper init <zone> [--credential <name>] [--workflow] [--action-ref <sha>]\n' +
+  '                                                   import, write the workflow, print the token setup\n' +
   '\n' +
   'Options:\n' +
   '  --zones <dir>        folder of <zone>.yaml files (default: zones)\n' +
@@ -52,6 +54,8 @@ const USAGE =
   '  --expect-no-changes  plan exits 1 when any zone has a managed change\n' +
   '  --expected-fingerprint <f>  apply writes nothing unless the plan has this fingerprint\n' +
   '  --credential <name>  the token pair a new zone file uses (default: default)\n' +
+  '  --workflow           init rewrites .github/workflows/zonekeeper.yml (and skips an existing zone file)\n' +
+  '  --action-ref <sha>   init pins the Action to this commit instead of its release tag\n' +
   '\n' +
   'Tokens come from ZONEKEEPER_<CREDENTIAL>_READ (plan, snapshot, import, init) and\n' +
   'ZONEKEEPER_<CREDENTIAL>_EDIT (apply), for the credential each zone file names.\n';
@@ -64,7 +68,7 @@ const COMMANDS: Record<string, ParseArgsOptionsConfig> = {
   snapshot: { ...ZONES, out: { type: 'string' } },
   import: { ...ZONES, credential: { type: 'string' }, 'from-cf-dns': { type: 'string' } },
   promote: { ...ZONES, name: { type: 'string' }, type: { type: 'string' } },
-  init: { ...ZONES, credential: { type: 'string' } },
+  init: { ...ZONES, credential: { type: 'string' }, workflow: { type: 'boolean' }, 'action-ref': { type: 'string' } },
 };
 
 interface Args {
@@ -109,11 +113,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
   // import and init write a zone file that does not exist yet, so it has none
   // to load and validate first.
   if (command === 'import') return (await importZone(args, io)).code;
-  if (command === 'init') {
-    const imported = await importZone(args, io);
-    if (imported.file !== undefined) printSetup(imported.credential, io);
-    return imported.code;
-  }
+  if (command === 'init') return init(args, io);
 
   // Every command validates every zone it touches first, and does
   // nothing at all when any of them is invalid.
@@ -354,17 +354,96 @@ function promote(entry: ZoneEntry, args: Args, io: Io): number {
   return 0;
 }
 
+const SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * The commit of this version's release tag, from GitHub's public API, so
+ * the workflow pins the Action by SHA. Undefined when it cannot be found
+ * (offline, or a version with no release yet).
+ */
+export async function resolveActionSha(version: string, fetchImpl: typeof fetch): Promise<string | undefined> {
+  try {
+    const response = await fetchImpl(`https://api.github.com/repos/andrewconnell/zonekeeper/commits/v${version}`, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    const sha = ((await response.json()) as { sha?: unknown }).sha;
+    return response.ok && typeof sha === 'string' && SHA.test(sha) ? sha : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Import the zone (unless --workflow names a zone file that exists), then
+ * write the workflow, or add a new credential's lines to the one there.
+ */
+async function init(args: Args, io: Io): Promise<number> {
+  const ref = args.values['action-ref'];
+  if (typeof ref === 'string' && !SHA.test(ref)) {
+    io.err(`zonekeeper: --action-ref must be a full 40-character commit SHA, not "${ref}"\n`);
+    return 1;
+  }
+  const zone = args.names[0]!;
+  const dir = resolve(io.cwd, typeof args.values.zones === 'string' ? args.values.zones : 'zones');
+  const regenerate = args.values.workflow === true;
+
+  let code = 0;
+  let credential: string | undefined;
+  if (!(regenerate && existsSync(join(dir, `${zone}.yaml`)))) {
+    const imported = await importZone(args, io);
+    if (imported.file === undefined) return imported.code;
+    ({ code, credential } = imported);
+  }
+
+  // every credential the folder's zone files name, plus the new one
+  const { zones } = loadZones(dir);
+  const credentials = [...zones.map((entry) => entry.zone.credential), ...(credential ? [credential] : [])];
+  const names = [...zones.map((entry) => entry.zone.zone), zone];
+  const file = join(io.cwd, WORKFLOW_PATH);
+
+  if (existsSync(file) && !regenerate) {
+    const { text, added, unplaced } = addCredentialEnv(readFileSync(file, 'utf8'), credentials);
+    if (added.length > 0) {
+      writeFileSync(file, text, 'utf8');
+      io.out(`✔ added to ${WORKFLOW_PATH}: ${added.join(', ')}\n`);
+    } else {
+      io.out(`${WORKFLOW_PATH} already has every credential\n`);
+    }
+    if (unplaced.length > 0) {
+      io.out(`add by hand (the job is not in the workflow):\n${unplaced.map((line) => `  ${line}\n`).join('')}`);
+    }
+  } else {
+    const version = packageVersion();
+    const sha = typeof ref === 'string' ? ref : await resolveActionSha(version, io.fetch);
+    if (sha === undefined) {
+      io.err(`zonekeeper: could not find the commit for zonekeeper v${version}; re-run with --workflow --action-ref <sha>\n`);
+      return 1;
+    }
+    const zonesDir = relative(io.cwd, dir).split(sep).join('/');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, renderWorkflow({ zonesDir, credentials, actionSha: sha, actionVersion: version, zones: names }), 'utf8');
+    io.out(`✔ wrote ${WORKFLOW_PATH} (zonekeeper v${version}, ${sha.slice(0, 7)})\n`);
+  }
+
+  if (credential !== undefined) printSetup(credential, io);
+  return code;
+}
+
 /** What to create in Cloudflare and GitHub once the zone file exists. */
 function printSetup(credential: string, io: Io): void {
   const read = credentialEnv(credential, 'read');
   const edit = credentialEnv(credential, 'edit');
+  const environment = `repos/{owner}/{repo}/environments/${APPLY_ENVIRONMENT}`;
   io.out(
     '\nNext, create two Cloudflare API tokens (custom tokens, limited to this zone):\n' +
-      `  ${read}: Zone → DNS → Read   (plan)\n` +
+      `  ${read}: Zone → DNS → Read   (plan, drift)\n` +
       `  ${edit}: Zone → DNS → Edit   (apply)\n` +
-      '\nStore them as repository secrets:\n' +
+      `\nStore the edit token in the ${APPLY_ENVIRONMENT} environment, limited to main, so no other branch can reach it:\n` +
+      `  gh api -X PUT ${environment} -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'\n` +
+      `  gh api -X POST ${environment}/deployment-branch-policies -f name=main\n` +
+      `  gh secret set ${edit} --env ${APPLY_ENVIRONMENT}\n` +
+      '\nStore the read token as a repository secret (pull requests need it):\n' +
       `  gh secret set ${read}\n` +
-      `  gh secret set ${edit}\n` +
-      '\nThe workflow that plans on pull requests and applies on merge comes with the Zonekeeper GitHub Action.\n',
+      `\nA private repository on a plan without branch rules for environments: store ${edit} as a repository secret instead. It works, but a workflow edited on any branch could then read it.\n`,
   );
 }

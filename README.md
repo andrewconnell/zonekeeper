@@ -107,7 +107,7 @@ A pull request from a fork or from Dependabot gets no secrets, so the `plan` job
 ### Apply
 
 1. Refuse to run on any ref but `refs/heads/main`.
-1. Read every zone and save it as a snapshot. The workflow uploads the snapshots as the `zonekeeper-snapshots-<run id>` artifact, also when the apply fails.
+1. Read every zone and save it as a snapshot. The workflow uploads the snapshots as the `zonekeeper-snapshots-<run id>-<attempt>` artifact, also when the apply fails.
 1. Plan every zone from its snapshot and compute the fingerprint of the managed changes.
 1. Stop with success when there is no managed change.
 1. Find the pull request that this push merged and read the fingerprint in its plan comment.

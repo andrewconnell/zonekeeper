@@ -138,7 +138,7 @@ ${checkout}
         if: always() && steps.apply.outputs.snapshot-dir != ''
         uses: ${UPLOAD}
         with:
-          name: zonekeeper-snapshots-\${{ github.run_id }}
+          name: zonekeeper-snapshots-\${{ github.run_id }}-\${{ github.run_attempt }}
           path: \${{ steps.apply.outputs.snapshot-dir }}
           retention-days: 90
 

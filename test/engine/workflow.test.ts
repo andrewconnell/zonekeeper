@@ -81,6 +81,8 @@ describe('renderWorkflow', () => {
     const upload = steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))!;
     expect(upload.if).toContain('always()');
     expect(upload.with!.path).toBe('${{ steps.apply.outputs.snapshot-dir }}');
+    // a re-run of the job (the mismatch recovery) must not collide with the first attempt's artifact
+    expect(upload.with!.name).toBe('zonekeeper-snapshots-${{ github.run_id }}-${{ github.run_attempt }}');
   });
 
   it('filters push and pull_request to the zones folder and this workflow', () => {

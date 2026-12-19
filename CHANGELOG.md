@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/andrewconnell/zonekeeper/compare/v0.7.0...v0.8.0) (2026-12-19)
+
+
+### Features
+
+* github action with reviewed-plan apply and drift (PR [#30](https://github.com/andrewconnell/zonekeeper/issues/30)) ([7061a2a](https://github.com/andrewconnell/zonekeeper/commit/7061a2a3b2c854f0f9d0df3f69d165bb68d50a28)), closes [#9](https://github.com/andrewconnell/zonekeeper/issues/9)
+
 ## [0.7.0](https://github.com/andrewconnell/zonekeeper/compare/v0.6.0...v0.7.0) (2026-12-16)
 
 

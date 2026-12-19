@@ -17,6 +17,9 @@ const VERIFICATIONS: ReadonlyArray<{ prefix: string; service: string }> = [
   { prefix: 'zoom-domain-verification=', service: 'Zoom' },
 ];
 
+/** `label` itself, or `label` for a subdomain: `_mta-sts` or `_mta-sts.sub`. */
+const isUnder = (name: string, label: string) => name === label || name.startsWith(`${label}.`);
+
 /**
  * Why an imported record stays protected until someone reviews it. The
  * first rule that matches wins; anything unrecognized gets
@@ -33,6 +36,11 @@ export function protectedReason(record: LiveRecord, zone: string): string {
   if ((txt || record.type === 'CNAME') && name.endsWith('._domainkey')) {
     return 'DKIM key, usually rotated by the mail provider';
   }
+  if ((txt || record.type === 'CNAME') && isUnder(name, '_mta-sts')) return 'MTA-STS: announces the mail TLS policy and its id';
+  if (['A', 'AAAA', 'CNAME'].includes(record.type) && isUnder(name, 'mta-sts')) {
+    return 'MTA-STS: serves the mail TLS policy file';
+  }
+  if (txt && isUnder(name, '_smtp._tls')) return 'TLS-RPT: where mail servers send TLS failure reports';
   if (name === '_domainconnect') return 'Domain Connect: used by the DNS provider';
   if (txt) {
     if (name.startsWith('_github-challenge-')) return 'GitHub domain verification';

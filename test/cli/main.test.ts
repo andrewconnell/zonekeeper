@@ -111,6 +111,22 @@ describe('zonekeeper validate', () => {
     });
   });
 
+  it('prints MTA-STS advice as a warning and still passes, annotating in Actions', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zonekeeper-'));
+    mkdirSync(join(dir, 'zones'));
+    writeFileSync(
+      join(dir, 'zones', 'example.com.yaml'),
+      'zone: example.com\ncredential: personal\nrecords:\n  - name: mta-sts\n    type: CNAME\n    content: policy.example.net\n    managed: true\n',
+    );
+    const message = 'CNAME mta-sts serves an MTA-STS policy, but no TXT _mta-sts is declared to announce it';
+    expect(await call(['validate'], { cwd: dir, env: { GITHUB_ACTIONS: 'true' } })).toEqual({
+      code: 0,
+      out: `✔ zones/example.com.yaml is valid\n::warning file=zones/example.com.yaml::${message}\n`,
+      err: `⚠ zones/example.com.yaml: ${message}\n`,
+    });
+    expect((await call(['validate'], { cwd: dir, env: { GITHUB_ACTIONS: 'false' } })).out).toBe('✔ zones/example.com.yaml is valid\n');
+  });
+
   it('validates only the named zones in another folder', async () => {
     const { code, out } = await call(['validate', '--zones', 'zones', 'example.net']);
     expect(code).toBe(0);

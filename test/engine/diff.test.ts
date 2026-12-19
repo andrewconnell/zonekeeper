@@ -261,6 +261,11 @@ describe('buildPlan — Cloudflare-owned records', () => {
     expect(plan.managed.map((item) => item.action)).toEqual(['noop']);
   });
 
+  it('carries MTA-STS advice as a warning', () => {
+    const plan = buildPlan(zoneWith([{ name: '_mta-sts', type: 'TXT', content: 'v=STSv1; id=1', managed: true }]), []);
+    expect(plan.warnings).toEqual([expect.stringMatching(/^TXT _mta-sts announces an MTA-STS policy, but no mta-sts host/)]);
+  });
+
   it('starts with no warnings and no DNSSEC status', () => {
     const plan = buildPlan(zoneWith([declaredA()]), [liveA()]);
     expect(plan.warnings).toEqual([]);

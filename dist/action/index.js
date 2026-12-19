@@ -14656,6 +14656,53 @@ async function applyPlan(plan, api, zone) {
   return result;
 }
 
+// src/engine/mta-sts.ts
+var POLICY = "_mta-sts";
+var HOST = "mta-sts";
+var HOST_TYPES = /* @__PURE__ */ new Set(["A", "AAAA", "CNAME"]);
+function below(name, label2) {
+  if (name === label2) return "";
+  return name.startsWith(`${label2}.`) ? name.slice(label2.length) : void 0;
+}
+function validPolicy(value) {
+  const fields = value.split(";").map((field) => field.trim());
+  return fields[0] === "v=STSv1" && fields.some((field) => /^id=[A-Za-z0-9]{1,32}$/.test(field));
+}
+function mtaStsWarnings(zone) {
+  const named = zone.records.filter((record) => record.state !== "absent").map((record) => ({ record, name: shortName(fqdn(record.name, zone.zone), zone.zone) }));
+  const policies = /* @__PURE__ */ new Map();
+  const hosts = /* @__PURE__ */ new Map();
+  for (const { record, name } of named) {
+    const policy = record.type === "TXT" ? below(name, POLICY) : void 0;
+    if (policy !== void 0) policies.set(policy, record);
+    const host = HOST_TYPES.has(record.type) ? below(name, HOST) : void 0;
+    if (host !== void 0) hosts.set(host, record);
+  }
+  const warnings = [];
+  for (const [suffix, record] of policies) {
+    const label2 = `${POLICY}${suffix}`;
+    if (!hosts.has(suffix)) {
+      const domain = fqdn(suffix === "" ? "@" : suffix.slice(1), zone.zone);
+      warnings.push(
+        `TXT ${label2} announces an MTA-STS policy, but no ${HOST}${suffix} host (A, AAAA or CNAME) is declared to serve https://${HOST}.${domain}/.well-known/mta-sts.txt`
+      );
+    }
+    if (!validPolicy(unquote(String(record.content)))) {
+      warnings.push(
+        `TXT ${label2}: expected "v=STSv1; id=<1 to 32 letters or digits>"; change the id with every policy change`
+      );
+    }
+  }
+  for (const [suffix, record] of hosts) {
+    if (!policies.has(suffix)) {
+      warnings.push(
+        `${record.type} ${HOST}${suffix} serves an MTA-STS policy, but no TXT ${POLICY}${suffix} is declared to announce it`
+      );
+    }
+  }
+  return warnings;
+}
+
 // src/engine/types.ts
 function hasDrift(plan) {
   return [...plan.managed, ...plan.protected, ...plan.undeclared].some(
@@ -14858,6 +14905,7 @@ function buildPlan(zone, allLive) {
     });
   }
   warnReplacements(plan, zone.zone);
+  plan.warnings.push(...mtaStsWarnings(zone));
   return plan;
 }
 function warnReplacements(plan, zone) {

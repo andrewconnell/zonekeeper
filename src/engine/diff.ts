@@ -1,3 +1,4 @@
+import { mtaStsWarnings } from './mta-sts.ts';
 import { canonicalDeclared, canonicalLive, changedFields, shortName } from './normalize.ts';
 import { codeSpan } from './render.ts';
 import type { DeclaredRecord, LiveRecord, Plan, PlanItem, ZoneFile } from './types.ts';
@@ -126,6 +127,7 @@ export function buildPlan(zone: ZoneFile, allLive: LiveRecord[]): Plan {
   }
 
   warnReplacements(plan, zone.zone);
+  plan.warnings!.push(...mtaStsWarnings(zone));
   return plan;
 }
 

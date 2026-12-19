@@ -30,7 +30,7 @@ Start from a zone that already works. Nothing Zonekeeper does at this stage can 
 1. Run `zonekeeper init example.com` in the repository root. It writes `zones/example.com.yaml` with every record `managed: false` and a `protected` reason, writes [the workflow](#the-github-action) to `.github/workflows/zonekeeper.yml`, and prints the tokens and secrets to create. The first `plan` shows no changes. Records the zone file cannot describe yet (such as PTR or TLSA) are left out and listed. They stay untouched in Cloudflare and show as undeclared in every plan.
 1. Create the tokens and secrets that `init` prints. The edit token goes in the `zonekeeper-apply` environment (see [Where the edit token lives](#where-the-edit-token-lives)).
 1. Commit the zone file and the workflow in a pull request. The plan appears as a comment on it.
-1. Review the reasons. Records Zonekeeper recognizes (MX, SPF, DMARC, DKIM, domain verification, Domain Connect) say why they matter; the rest read `imported, not yet reviewed`.
+1. Review the reasons. Records Zonekeeper recognizes (MX, SPF, DMARC, DKIM, MTA-STS, TLS-RPT, domain verification, Domain Connect) say why they matter; the rest read `imported, not yet reviewed`.
 1. Hand records over with `zonekeeper promote example.com`, which sets `managed: true` on every record still marked `imported, not yet reviewed`. Use `--name` and `--type` to hand over one record whatever its reason. Promote edits the file in place and keeps your comments.
 
 Coming from cf-dns? `zonekeeper import example.com --from-cf-dns infra/cf-dns/zone.yaml` converts the file offline, keeping every managed and protected choice.
@@ -79,6 +79,7 @@ records:
   ```
 
 - **`checks.mail`:** `present` needs at least one MX; `none` allows only a null MX (`0 .`, RFC 7505); omitted means no MX check. SPF and DMARC rules always apply: SPF starts with `v=spf1`, DMARC has a `p=` tag, and each name has at most one of each.
+- **MTA-STS:** a `_mta-sts` TXT record and an `mta-sts` host (A, AAAA or CNAME) go together. `validate` and every plan warn, without failing, when one is declared without the other, or when the TXT value is not `v=STSv1; id=<1 to 32 letters or digits>`. The policy file at `https://mta-sts.<domain>/.well-known/mta-sts.txt` is out of scope: Zonekeeper reads only DNS. Change the `id=` with every policy change, or mail servers keep the cached policy.
 - **Fields Zonekeeper writes:** an update is a `PATCH` that sends only the record's name and type plus its declared fields, so a field the zone file does not declare is left as it is. `comment` and `tags` are managed only when declared: omit them and Zonekeeper neither compares nor sends them, so a comment or tag set in the dashboard survives; `comment: ""` or `tags: []` manages them as empty. `ttl` (default `1`, auto) and `proxied` (default `false`, valid only on A, AAAA and CNAME) always apply their defaults, because they change how the record is served.
 - **`zoneId`:** with it, Zonekeeper reads the zone by ID and stops if Cloudflare calls it something else (a wrong ID, or a token reaching the wrong account). Without it, the zone is looked up by name.
 - **Schema:** [`schema/zone.schema.json`](schema/zone.schema.json).

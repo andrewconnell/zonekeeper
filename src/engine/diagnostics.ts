@@ -26,3 +26,8 @@ const escapeProperty = (s: string) =>
 export function githubAnnotation(d: Diagnostic): string {
   return `::error file=${escapeProperty(d.file)},line=${d.line},col=${d.column}::${escapeData(d.message)}`;
 }
+
+/** A GitHub Actions `::warning` workflow command on a whole file: advice, not a failure. */
+export function githubWarning(file: string, message: string): string {
+  return `::warning file=${escapeProperty(file)}::${escapeData(message)}`;
+}

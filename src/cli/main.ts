@@ -4,13 +4,14 @@ import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 import { CloudflareDns, connectZone, resolveZoneId } from '../engine/cloudflare.ts';
 import { credentialEnv, readToken, type TokenMode } from '../engine/credentials.ts';
-import { formatDiagnostic, githubAnnotation, type Diagnostic } from '../engine/diagnostics.ts';
+import { formatDiagnostic, githubAnnotation, githubWarning, type Diagnostic } from '../engine/diagnostics.ts';
 import { fromCfDns, importLive } from '../engine/import.ts';
 import { promoteText } from '../engine/promote.ts';
 import { fingerprint, managedCount } from '../engine/fingerprint.ts';
 import { applyPlanned, planZone } from '../engine/reconcile.ts';
 import { renderMarkdown } from '../engine/render.ts';
 import { hasDrift, type Plan, type ZoneFile } from '../engine/types.ts';
+import { mtaStsWarnings } from '../engine/mta-sts.ts';
 import { validateZone } from '../engine/validate.ts';
 import { addCredentialEnv, APPLY_ENVIRONMENT, renderWorkflow, WORKFLOW_PATH } from '../engine/workflow.ts';
 import { writeZone } from '../engine/write-zone.ts';
@@ -120,7 +121,15 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
   const zones = loadOrReport(args, io);
   if (zones === undefined) return 1;
   if (command === 'validate') {
-    for (const { loaded } of zones) io.out(`✔ ${shownPath(io, loaded.file)} is valid\n`);
+    for (const { loaded, zone } of zones) {
+      const file = shownPath(io, loaded.file);
+      io.out(`✔ ${file} is valid\n`);
+      // advice only: a warning never fails validation
+      for (const warning of mtaStsWarnings(zone)) {
+        io.err(`⚠ ${file}: ${warning}\n`);
+        if (io.env.GITHUB_ACTIONS === 'true') io.out(`${githubWarning(file, warning)}\n`);
+      }
+    }
     return 0;
   }
   if (command === 'promote') return promote(zones[0]!, args, io);

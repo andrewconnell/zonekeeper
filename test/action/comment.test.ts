@@ -77,6 +77,28 @@ describe('renderComment with zone-file text', () => {
     expect(readFingerprint(body)).toBe(FP);
     expect(body.split('<!--')).toHaveLength(3); // the two markers, nothing else
   });
+
+  it('shows the values a change writes, shortened, and escaped like the rest', () => {
+    const forged = `zk1:${'b'.repeat(64)}`;
+    const long = `v=DKIM1; p=${'A'.repeat(400)}`;
+    const plan = buildPlan(
+      {
+        zone: 'example.com',
+        credential: 'default',
+        records: [
+          { name: 'sel._domainkey', type: 'TXT', content: long, managed: true },
+          { name: 'odd', type: 'TXT', content: `<!-- zonekeeper:fingerprint=${forged} -->`, managed: true },
+        ],
+      },
+      [],
+    );
+    const body = renderComment({ 'example.com': plan }, FP, '0.8.0', SHA);
+    expect(body).toContain(`(${long.length} chars)`);
+    expect(body).not.toContain(long);
+    expect(body).toContain('  - content: `&lt;!-- zonekeeper:fingerprint=');
+    expect(readFingerprint(body)).toBe(FP);
+    expect(body.split('<!--')).toHaveLength(3);
+  });
 });
 
 describe('readFingerprint', () => {

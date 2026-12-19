@@ -11,6 +11,8 @@ const LIMIT = 65_536;
 const TRUNCATED = '_Plan truncated: the full plan is in the job summary._\n';
 /** The marker the comment ends with; text from zone files comes before it. */
 const FINGERPRINT = /<!-- zonekeeper:fingerprint=(zk\d+:[0-9a-f]{64}) -->\s*$/;
+/** Longer record values are shortened; the job summary shows them in full. */
+export const MAX_VALUE = 120;
 
 const changes = (n: number) => `**${n} managed change${n === 1 ? '' : 's'}**`;
 
@@ -29,9 +31,9 @@ export function renderComment(plans: Record<string, Plan>, fp: string, version: 
     `\n<sub>Fingerprint \`${fp}\` · zonekeeper ${version} · ${sha.slice(0, 7)}</sub>\n` +
     `<!-- zonekeeper:fingerprint=${fp} -->\n`;
   let section = Object.entries(plans)
-    .map(([zone, plan]) => renderMarkdown(plan, zone).replace(/^#/gm, '###'))
+    .map(([zone, plan]) => renderMarkdown(plan, zone, { maxValue: MAX_VALUE }).replace(/^#/gm, '###'))
     .join('\n')
-    // keys and protected reasons come from the zone file: as HTML, a `<!--`
+    // keys, values and protected reasons come from the zone file: as HTML, a `<!--`
     // in one would hide the rest of the plan from the reviewer
     .replaceAll('<', '&lt;');
   if (head.length + section.length + footer.length > LIMIT) {

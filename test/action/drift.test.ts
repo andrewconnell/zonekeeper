@@ -27,6 +27,17 @@ describe('reportDrift', () => {
     expect(gh.state.issues[0]!.body).toContain('# DNS plan: example.com');
   });
 
+  it('shows the drifting values, shortened', async () => {
+    const { gh, api } = setup();
+    const long = 'x'.repeat(500);
+    const plan = buildPlan({ zone: 'example.com', credential: 'default', records: [] }, [
+      { id: 'r1', name: 'old.example.com', type: 'TXT', content: long, ttl: 1, comment: null },
+    ]);
+    await reportDrift(api, { 'example.com': plan });
+    expect(gh.state.issues[0]!.body).toContain('(500 chars)');
+    expect(gh.state.issues[0]!.body).not.toContain(long);
+  });
+
   it('updates the same issue while the zone still drifts', async () => {
     const { gh, api } = setup();
     await reportDrift(api, { 'example.com': drifting('example.com') });

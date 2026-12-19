@@ -43,6 +43,9 @@ test('the npm tarball ships the built bin and nothing from the source tree', () 
     paths.filter((p) => /^(src|test|scripts|docs|\.github|\.claude)\//.test(p)),
     [],
   );
+  // GitHub runs the Action bundle from the repository at its tag, never
+  // from npm, so the CLI package leaves it out
+  assert.deepEqual(paths.filter((p) => p.startsWith('dist/action/')), []);
   assert.match(
     readFileSync(join(REPO_ROOT, 'dist/cli/bin.js'), 'utf8'),
     /^#!\/usr\/bin\/env node\n/,

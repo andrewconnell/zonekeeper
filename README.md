@@ -3,7 +3,7 @@
 Cautious DNS-as-code for Cloudflare: a GitHub Action and CLI that cannot change a record you have not handed it.
 
 > [!NOTE]
-> Early pre-release. The engine is ported from the tool that runs a production mail domain's zone. The Action and the CLI are not on the Marketplace or npm yet ([#10](https://github.com/andrewconnell/zonekeeper/issues/10)). Follow [#12](https://github.com/andrewconnell/zonekeeper/issues/12) for the road to v1.
+> Early pre-release. The engine is ported from the tool that runs a production mail domain's zone. Until v1.0.0, the CLI is published to npm's `next` dist-tag: run it as `npx zonekeeper@next`. Follow [#12](https://github.com/andrewconnell/zonekeeper/issues/12) for the road to v1.
 
 ## How it stays cautious
 

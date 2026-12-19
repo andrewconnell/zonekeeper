@@ -22,6 +22,7 @@ Architecture decisions for Zonekeeper. Use the [template](0000-adr-template.md) 
 | --- | --- | --- | --- |
 | [0003](0003-one-release-unit-with-v-tags.md) | One release unit for the CLI and the Action, tagged vX.Y.Z | Accepted | release-please manifest mode, `vX.Y.Z`, no component in tag, `bump-minor-pre-major`, `0.0.1` name-hold, GitHub App token |
 | [0006](0006-tests-gate-prs.md) | Tests gate every pull request | Accepted | `test-package.yml`, Node 22 and 24, coverage, `package-tests`, required checks |
+| [0013](0013-releases-publish-to-npm-by-trusted-publishing.md) | Releases publish to npm by trusted publishing, on the next dist-tag until v1 | Accepted | `publish-npm`, OIDC, `--provenance`, `npm-publish` environment, `next` dist-tag, floating `v0`/`v1` tag, no `dist/action` in the package |
 
 ## Conventions
 

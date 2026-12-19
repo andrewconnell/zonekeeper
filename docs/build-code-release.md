@@ -6,7 +6,7 @@ Related docs: [`CLAUDE.md`](../CLAUDE.md) for architecture and commands, [`docs/
 
 ## The whole flow
 
-Every push to `main` runs the tests and release-please. release-please works out whether a version should be cut. Nothing deploys from this repo: a release is a tag, a GitHub Release and, from #10, an npm publish and a Marketplace update.
+Every push to `main` runs the tests and release-please. release-please works out whether a version should be cut. Nothing deploys from this repo: a release is a tag, a GitHub Release, a move of the floating major tag and an npm publish.
 
 ```mermaid
 flowchart TD
@@ -17,6 +17,8 @@ flowchart TD
     D -->|"feat · fix · perf<br/>revert · !"| F["release-please opens or<br/>updates the release PR"]
     F --> G["You merge the release PR"]
     G --> H["release-please cuts the<br/>vX.Y.Z tag + GitHub Release"]
+    H --> I["move-major-tag points<br/>v0 / v1 at the release"]
+    H --> J["publish-npm publishes to the<br/>next dist-tag with provenance"]
 ```
 
 ## 1. Code
@@ -40,7 +42,7 @@ The package is one release unit (ADR [0003](adrs/0003-one-release-unit-with-v-ta
 | `!` suffix or `BREAKING CHANGE:` footer | major (minor before 1.0, through `bump-minor-pre-major`) |
 | `chore`, `docs`, `refactor`, `style`, `test`, `ci`, `build` | **none** |
 
-A commit set containing only non-bumping types produces **no release at all**, not a patch. v1.0.0 is cut deliberately (#10), never by a breaking change landing before launch.
+A commit set containing only non-bumping types produces **no release at all**, not a patch. v1.0.0 is cut deliberately (section 5), never by a breaking change landing before launch.
 
 **What counts toward the release** is decided by path, then filtered by commit type. `exclude-paths` removes `docs/`, `.claude/` and `.superpowers/` from the release. The commit type decides the bump, and `exclude-paths` only subtracts: a path being listed is not what causes a bump, and a `docs:` change under a listed path still bumps nothing.
 
@@ -82,16 +84,20 @@ Tests gate pull requests (ADR [0006](adrs/0006-tests-gate-prs.md)). Every PR and
 
 ## 5. Publishing
 
-Today the only published version is `0.0.1`, which holds the npm name. It is published by hand from `main`:
+ADR [0013](adrs/0013-releases-publish-to-npm-by-trusted-publishing.md) records the decision. When release-please creates a release, two more jobs in `release-please.yml` run:
 
-```bash
-npm login
-npm ci
-npm publish                      # builds through prepublishOnly; publishConfig sends it to the `next` dist-tag
-npm view zonekeeper dist-tags
-```
+| Job | What it does | Credential |
+| --- | --- | --- |
+| `move-major-tag` | Points `v<major>` (`v0` until v1.0.0) at the release commit, so `uses: andrewconnell/zonekeeper@v0` follows the newest release. Docs and `init` pin a full SHA. | the release-please App token, `contents: write` |
+| `publish-npm` | Checks out the release commit, installs without a cache, and runs `npm publish --provenance` in the `npm-publish` environment. It fails when `package.json` and the tag disagree, and does nothing when the version is already on npm. | none stored: npm trusts the workflow through OIDC (`id-token: write` on this job only) |
 
-`.claude/settings.json` denies `npm publish`, `npm unpublish`, `npm dist-tag` and `npm deprecate` to Claude Code sessions, so a person runs these. Issue #10 replaces the hand publish with trusted publishing (OIDC, with provenance) from the release workflow, adds the committed `dist/` for the Action and its freshness check, and lists the Action on the Marketplace.
+`publishConfig.tag` is `next`, so every release before v1.0.0 goes to the `next` dist-tag, and `npm install zonekeeper` still gets the `0.0.1` name-hold. The npm package leaves out `dist/action/`: GitHub runs the Action from the repository at its tag.
+
+**The Marketplace** lists the Action from a GitHub Release. The listing name is `Zonekeeper DNS for Cloudflare`, from `name:` in `action.yml`. A person lists it once, by editing a release on GitHub and selecting **Publish this Action to the GitHub Marketplace**. Later releases update the listing.
+
+**v1.0.0** is a person's step, after the dogfooding in [#12](https://github.com/andrewconnell/zonekeeper/issues/12): merge a `feat!:` change or set `release-as: 1.0.0`, then move npm `latest` by hand with `npm dist-tag add zonekeeper@1.0.0 latest`, and change `publishConfig.tag` to `latest`.
+
+`.claude/settings.json` denies `npm publish`, `npm unpublish`, `npm dist-tag` and `npm deprecate` to Claude Code sessions, so a person runs any of these by hand.
 
 ## 6. Runbook
 
@@ -188,6 +194,15 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 
 1. Install the release-please GitHub App on this repository by hand. Then set the variable `CI_RELEASE_PLEASE_APP_CLIENT_ID` and the secret `CI_RELEASE_PLEASE_APP_PRIVATE_KEY`.
 
+1. Limit the `npm-publish` environment to `main`, where the release workflow runs, so a workflow edited on another branch cannot publish. The first `publish-npm` run creates the environment if it does not exist yet.
+
+   ```bash
+   gh api -X PUT repos/$REPO/environments/npm-publish --input - <<< '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+   gh api -X POST repos/$REPO/environments/npm-publish/deployment-branch-policies -f name=main -f type=branch
+   ```
+
+1. On npmjs.com, open the `zonekeeper` package settings and add a trusted publisher: GitHub Actions, organization or user `andrewconnell`, repository `zonekeeper`, workflow `release-please.yml`, environment `npm-publish`. Then, under **Publishing access**, select **Require two-factor authentication and disallow tokens**.
+
 1. Confirm the ruleset and the merge settings took effect.
 
    ```bash
@@ -202,6 +217,8 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 **`which-units --pending` exits 2 with "could not verify tag".** The manifest names a version with no `vX.Y.Z` tag. The `0.0.1` name-hold has no tag until one is pushed by hand; every later version gets its tag from release-please. Cut or push the missing tag rather than guessing.
 
 **release-please fails at the token step.** The job authenticates as a GitHub App, so a failure at `Create the release-please App token` means the App or its settings are wrong, and no release PR or tag gets made until it is fixed. The App needs **Contents** and **Pull requests** read and write, must be installed on this repo, and its client ID and private key live in `CI_RELEASE_PLEASE_APP_CLIENT_ID` and `CI_RELEASE_PLEASE_APP_PRIVATE_KEY`. The token step requests only those two scopes. Requesting a scope the App lacks fails token creation outright.
+
+**`publish-npm` fails with a 404 or "unable to authenticate".** npm has no trusted publisher for this workflow, or it names a different workflow file or environment. Fix it on npmjs.com (section 6), then re-run the failed job: it publishes the version the release tagged, and skips it when it is already on npm.
 
 ## Reference
 

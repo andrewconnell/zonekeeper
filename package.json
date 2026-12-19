@@ -25,6 +25,7 @@
   },
   "files": [
     "dist",
+    "!dist/action",
     "schema"
   ],
   "engines": {

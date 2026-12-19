@@ -14279,10 +14279,16 @@ import { join as join2, relative, resolve } from "node:path";
 // src/engine/cloudflare.ts
 var API_BASE = "https://api.cloudflare.com/client/v4";
 async function request(token, fetchImpl, path, init = {}) {
+  const bearer = token.trim();
+  if (!/^[\x21-\x7e]+$/.test(bearer)) {
+    throw new Error(
+      "the Cloudflare API token is malformed: it holds a space, line break or other character a token cannot contain"
+    );
+  }
   const response = await fetchImpl(`${API_BASE}${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${bearer}`,
       "Content-Type": "application/json"
     }
   });

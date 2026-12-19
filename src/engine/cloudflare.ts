@@ -23,10 +23,19 @@ async function request<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<CloudflareEnvelope<T>> {
+  // A paste can leave a trailing line break: drop it. Anything else
+  // outside visible ASCII makes fetch throw an error that quotes the
+  // whole header, token included, so refuse first and never echo it.
+  const bearer = token.trim();
+  if (!/^[\x21-\x7e]+$/.test(bearer)) {
+    throw new Error(
+      'the Cloudflare API token is malformed: it holds a space, line break or other character a token cannot contain',
+    );
+  }
   const response = await fetchImpl(`${API_BASE}${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${bearer}`,
       'Content-Type': 'application/json',
     },
   });

@@ -14597,8 +14597,9 @@ function sortedObject(value) {
 }
 function entry(zone, item) {
   const desired = item.action === "delete" ? null : sortedObject(canonicalDeclared(item.declared, zone));
-  const liveId = item.action === "create" ? null : item.live.id;
-  return [zone, item.action, item.key, [...item.fields ?? []].sort(), desired, liveId];
+  const live = item.action === "create" ? void 0 : item.live;
+  const current = live ? sortedObject(canonicalLive(live, zone)) : null;
+  return [zone, item.action, item.key, [...item.fields ?? []].sort(), desired, live?.id ?? null, current];
 }
 var sortKey = ([zone, action, key, ...rest]) => JSON.stringify([zone, key, action, ...rest]);
 function fingerprint(plans) {
@@ -15104,7 +15105,7 @@ var PLAN_MARKER = "<!-- zonekeeper:plan -->";
 var BOT = "github-actions[bot]";
 var LIMIT = 65536;
 var TRUNCATED = "_Plan truncated: the full plan is in the job summary._\n";
-var FINGERPRINT = /<!-- zonekeeper:fingerprint=(\S+) -->/;
+var FINGERPRINT = /<!-- zonekeeper:fingerprint=(zk\d+:[0-9a-f]{64}) -->\s*$/;
 var changes = (n) => `**${n} managed change${n === 1 ? "" : "s"}**`;
 function renderComment(plans, fp, version, sha) {
   const n = managedCount(plans);
@@ -15117,7 +15118,7 @@ function renderComment(plans, fp, version, sha) {
 <sub>Fingerprint \`${fp}\` \xB7 zonekeeper ${version} \xB7 ${sha.slice(0, 7)}</sub>
 <!-- zonekeeper:fingerprint=${fp} -->
 `;
-  let section = Object.entries(plans).map(([zone, plan]) => renderMarkdown(plan, zone).replace(/^#/gm, "###")).join("\n");
+  let section = Object.entries(plans).map(([zone, plan]) => renderMarkdown(plan, zone).replace(/^#/gm, "###")).join("\n").replaceAll("<", "&lt;");
   if (head.length + section.length + footer.length > LIMIT) {
     const room = LIMIT - head.length - footer.length - TRUNCATED.length - 2;
     section = `${section.slice(0, section.lastIndexOf("\n", room))}
@@ -15182,8 +15183,10 @@ var GitHub = class {
     this.fetchImpl = fetchImpl;
     this.api = api;
   }
-  async call(method, path, body) {
-    const full = `/repos/${this.repo}${path}`;
+  call(method, path, body) {
+    return this.request(method, `/repos/${this.repo}${path}`, body);
+  }
+  async request(method, full, body) {
     const response = await this.fetchImpl(`${this.api}${full}`, {
       method,
       headers: {
@@ -15237,6 +15240,19 @@ var GitHub = class {
   }
   updateIssue(number, body) {
     return this.call("PATCH", `/issues/${number}`, { body });
+  }
+  /**
+   * Who last edited a comment, or undefined if nobody has. REST does not
+   * say, and an author check alone would trust a bot comment a person
+   * edited afterwards.
+   */
+  async commentEditor(nodeId) {
+    const query = "query($id: ID!) { node(id: $id) { ... on IssueComment { editor { login } } } }";
+    const result = await this.request("POST", "/graphql", { query, variables: { id: nodeId } });
+    if (result.errors?.length) {
+      throw new Error(`GitHub API POST /graphql: ${result.errors.map((e) => e.message).join("; ")}`);
+    }
+    return result.data.node.editor?.login;
   }
   async closeIssue(number, comment) {
     await this.createIssueComment(number, comment);
@@ -15396,11 +15412,14 @@ async function runAction(rt) {
     } else {
       const api = gh();
       const pr = (await api.pullsForCommit(sha)).find((p) => p.merge_commit_sha === sha);
-      const reviewed = pr && readFingerprint(findPlanComment(await api.listIssueComments(pr.number))?.body ?? "");
-      if (!pr || !reviewed) {
+      const comment = pr && findPlanComment(await api.listIssueComments(pr.number));
+      const editor = comment && await api.commentEditor(comment.node_id);
+      const reviewed = comment && readFingerprint(comment.body);
+      const why = !pr ? "no pull request merged this commit" : !reviewed ? `#${pr.number} has no Zonekeeper plan comment` : editor !== void 0 && editor !== BOT ? `the plan comment on #${pr.number} was last edited by ${editor}, not ${BOT}` : void 0;
+      if (why !== void 0) {
         rt.summary(plansMarkdown(plans, fp));
         rt.error(
-          `no reviewed plan for ${sha.slice(0, 7)}: ${pr ? `#${pr.number} has no Zonekeeper plan comment` : "no pull request merged this commit"}; nothing was written. To apply anyway, run the workflow by hand with allow-unreviewed: true after checking the plan in the summary`
+          `no reviewed plan for ${sha.slice(0, 7)}: ${why}; nothing was written. To apply anyway, run the workflow by hand with allow-unreviewed: true after checking the plan in the summary`
         );
         return 1;
       }

@@ -14588,8 +14588,7 @@ function changedFields(declared, live) {
   if (declared.ttl !== live.ttl) fields.push("ttl");
   if (declared.comment !== void 0 && declared.comment !== live.comment) fields.push("comment");
   if (declared.tags !== void 0 && declared.tags !== (live.tags ?? "[]")) fields.push("tags");
-  const dataTyped = declared.hasData || live.hasData;
-  if (!dataTyped && (declared.priority ?? null) !== (live.priority ?? null)) {
+  if (declared.type === "MX" && declared.priority !== live.priority) {
     fields.push("priority");
   }
   return fields;
@@ -14677,9 +14676,10 @@ function codeSpan(value) {
   const pad = value === "" || value.startsWith("`") || value.endsWith("`") ? " " : "";
   return `${fence}${pad}${value}${pad}${fence}`;
 }
+var HIDDEN = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 var TAIL = 20;
 function show(raw, max) {
-  const value = raw.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
+  const value = raw.replaceAll("\r", "\\r").replaceAll("\n", "\\n").replace(HIDDEN, (c) => `\\u${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
   if (max === void 0 || value.length <= max) return codeSpan(value);
   const head = Math.max(1, max - TAIL - 1);
   return `${codeSpan(`${value.slice(0, head)}\u2026${value.slice(-TAIL)}`)} (${value.length} chars)`;
@@ -14687,7 +14687,7 @@ function show(raw, max) {
 function dataText(data) {
   return Object.keys(data).sort().map((key) => {
     const value = data[key];
-    return `${key}=${typeof value === "object" ? JSON.stringify(value) : value}`;
+    return `${key}=${JSON.stringify(value)}`;
   }).join(" ");
 }
 var PROXIABLE2 = /* @__PURE__ */ new Set(["A", "AAAA", "CNAME"]);
@@ -14697,12 +14697,12 @@ function values(record) {
   out.set("content", data ? dataText(data) : String(record.content));
   out.set("ttl", (record.ttl ?? 1) === 1 ? "auto" : String(record.ttl));
   if (PROXIABLE2.has(record.type) || record.proxied !== void 0) out.set("proxied", String(record.proxied ?? false));
-  if (record.priority !== void 0 && !data) out.set("priority", String(record.priority));
+  if (record.type === "MX") out.set("priority", String(record.priority));
   const declared = "managed" in record;
   const comment = record.comment?.trim() ?? "";
   if (declared ? record.comment !== void 0 : comment !== "") out.set("comment", comment);
   const tags = record.tags ?? [];
-  if (declared ? record.tags !== void 0 : tags.length > 0) out.set("tags", [...tags].sort().join(", "));
+  if (declared ? record.tags !== void 0 : tags.length > 0) out.set("tags", JSON.stringify([...tags].sort()));
   return out;
 }
 function details(item, max) {
@@ -15151,6 +15151,29 @@ var LIMIT = 65536;
 var TRUNCATED = "_Plan truncated: the full plan is in the job summary._\n";
 var FINGERPRINT = /<!-- zonekeeper:fingerprint=(zk\d+:[0-9a-f]{64}) -->\s*$/;
 var MAX_VALUE = 120;
+function escapeHtml(markdown) {
+  let out = "";
+  let i = 0;
+  while (i < markdown.length) {
+    const c = markdown[i];
+    if (c === "\\" && i + 1 < markdown.length && markdown[i + 1] !== "\n") {
+      out += c + (markdown[i + 1] === "<" ? "&lt;" : markdown[i + 1]);
+      i += 2;
+    } else if (c === "`") {
+      const run = /^`+/.exec(markdown.slice(i))[0];
+      const end = markdown.indexOf("\n", i);
+      const line2 = markdown.slice(i + run.length, end === -1 ? void 0 : end);
+      const close = new RegExp(`(?<!\`)${run}(?!\`)`).exec(line2);
+      const length = close ? run.length + close.index + run.length : run.length;
+      out += markdown.slice(i, i + length);
+      i += length;
+    } else {
+      out += c === "<" ? "&lt;" : c;
+      i += 1;
+    }
+  }
+  return out;
+}
 var changes = (n) => `**${n} managed change${n === 1 ? "" : "s"}**`;
 function renderComment(plans, fp, version, sha) {
   const n = managedCount(plans);
@@ -15163,7 +15186,9 @@ function renderComment(plans, fp, version, sha) {
 <sub>Fingerprint \`${fp}\` \xB7 zonekeeper ${version} \xB7 ${sha.slice(0, 7)}</sub>
 <!-- zonekeeper:fingerprint=${fp} -->
 `;
-  let section = Object.entries(plans).map(([zone, plan]) => renderMarkdown(plan, zone, { maxValue: MAX_VALUE }).replace(/^#/gm, "###")).join("\n").replaceAll("<", "&lt;");
+  let section = escapeHtml(
+    Object.entries(plans).map(([zone, plan]) => renderMarkdown(plan, zone, { maxValue: MAX_VALUE }).replace(/^#/gm, "###")).join("\n")
+  );
   if (head.length + section.length + footer.length > LIMIT) {
     const room = LIMIT - head.length - footer.length - TRUNCATED.length - 2;
     section = `${section.slice(0, section.lastIndexOf("\n", room))}
@@ -15199,7 +15224,7 @@ async function reportDrift(gh, plans) {
     const issue = find(zone);
     if (hasDrift(plan)) {
       const body = `${marker(zone)}
-${renderMarkdown(plan, zone, { maxValue: MAX_VALUE })}`;
+${escapeHtml(renderMarkdown(plan, zone, { maxValue: MAX_VALUE }))}`;
       if (issue) {
         await gh.updateIssue(issue.number, body);
         report.updated.push(zone);

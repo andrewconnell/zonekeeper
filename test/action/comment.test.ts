@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOT,
+  escapeHtml,
   findPlanComment,
   PLAN_MARKER,
   readFingerprint,
@@ -95,9 +96,33 @@ describe('renderComment with zone-file text', () => {
     const body = renderComment({ 'example.com': plan }, FP, '0.8.0', SHA);
     expect(body).toContain(`(${long.length} chars)`);
     expect(body).not.toContain(long);
-    expect(body).toContain('  - content: `&lt;!-- zonekeeper:fingerprint=');
+    // inside a code span `<` is literal text, so it is shown as written
+    expect(body).toContain(`  - content: \`<!-- zonekeeper:fingerprint=${forged} -->\``);
     expect(readFingerprint(body)).toBe(FP);
-    expect(body.split('<!--')).toHaveLength(3);
+  });
+
+  it('escapes < outside code spans, even after a backslash-escaped backtick', () => {
+    const plan = buildPlan(
+      {
+        zone: 'example.com',
+        credential: 'default',
+        records: [
+          { name: 'a', type: 'TXT', content: 'x', managed: false, protected: '\\`<!-- hide' },
+          { name: 'b', type: 'TXT', content: 'owner <ops@example.com>', managed: true },
+          { name: 'c', type: 'TXT', content: 'y', managed: false, protected: '`\n<!-- hide' },
+        ],
+      },
+      [
+        { id: 'r1', name: 'a.example.com', type: 'TXT', content: 'z', ttl: 1, comment: null },
+        { id: 'r3', name: 'c.example.com', type: 'TXT', content: 'z', ttl: 1, comment: null },
+      ],
+    );
+    const body = renderComment({ 'example.com': plan }, FP, '0.8.0', SHA);
+    expect(body).toContain('— \\`&lt;!-- hide');
+    expect(body).toContain('`owner <ops@example.com>`');
+    expect(body).toContain('\n&lt;!-- hide');
+    expect(body.split('<!--')).toHaveLength(3); // the two markers, nothing else
+    expect(readFingerprint(body)).toBe(FP);
   });
 });
 
@@ -145,5 +170,21 @@ describe('upsertPlanComment', () => {
     await expect(upsertPlanComment(api, 7, `${PLAN_MARKER}\none`)).rejects.toThrow(
       'the plan comment was posted as octocat, not github-actions[bot]: pass the workflow\'s own token (github.token) as github-token, or apply cannot trust it',
     );
+  });
+});
+
+describe('escapeHtml', () => {
+  it.each([
+    ['a<b', 'a&lt;b'],
+    ['`a<b`', '`a<b`'],
+    ['``a`<b``', '``a`<b``'],
+    ['`a<b', '`a&lt;b'],
+    ['`a\n<b`', '`a\n&lt;b`'],
+    ['\\<b', '\\&lt;b'],
+    ['\\`<b`', '\\`&lt;b`'],
+    ['a\\\n<b', 'a\\\n&lt;b'],
+    ['a\\', 'a\\'],
+  ])('%j -> %j', (input, output) => {
+    expect(escapeHtml(input)).toBe(output);
   });
 });

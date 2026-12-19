@@ -25,6 +25,8 @@ export function codeSpan(value: string): string {
   return `${fence}${pad}${value}${pad}${fence}`;
 }
 
+const HIDDEN = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
 /** The end of a long value is kept: a DKIM key or token differs there too. */
 const TAIL = 20;
 
@@ -34,19 +36,25 @@ const TAIL = 20;
  * how long it is.
  */
 function show(raw: string, max: number | undefined): string {
-  const value = raw.replaceAll('\r', '\\r').replaceAll('\n', '\\n');
+  const value = raw
+    .replaceAll('\r', '\\r')
+    .replaceAll('\n', '\\n')
+    // bidi controls and zero-width characters would show a reviewer
+    // something other than the bytes apply writes
+    .replace(HIDDEN, (c) => `\\u${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`);
   if (max === undefined || value.length <= max) return codeSpan(value);
   const head = Math.max(1, max - TAIL - 1);
   return `${codeSpan(`${value.slice(0, head)}…${value.slice(-TAIL)}`)} (${value.length} chars)`;
 }
 
-/** A `data` payload as sorted key=value pairs. */
+/** A `data` payload as sorted key=value pairs, each value as JSON. */
 function dataText(data: RecordData): string {
   return Object.keys(data)
     .sort()
     .map((key) => {
       const value = data[key];
-      return `${key}=${typeof value === 'object' ? JSON.stringify(value) : value}`;
+      // JSON, so a string holding `=` or a space cannot pass for another key
+      return `${key}=${JSON.stringify(value)}`;
     })
     .join(' ');
 }
@@ -61,14 +69,15 @@ function values(record: DeclaredRecord | LiveRecord): Map<string, string> {
   out.set('content', data ? dataText(data) : String(record.content));
   out.set('ttl', (record.ttl ?? 1) === 1 ? 'auto' : String(record.ttl));
   if (PROXIABLE.has(record.type) || record.proxied !== undefined) out.set('proxied', String(record.proxied ?? false));
-  if (record.priority !== undefined && !data) out.set('priority', String(record.priority));
+  // apply sends a top-level priority on MX only
+  if (record.type === 'MX') out.set('priority', String(record.priority));
   // A declaration manages comment and tags only when it names them; a
   // live record shows them when it has any.
   const declared = 'managed' in record;
   const comment = record.comment?.trim() ?? '';
   if (declared ? record.comment !== undefined : comment !== '') out.set('comment', comment);
   const tags = record.tags ?? [];
-  if (declared ? record.tags !== undefined : tags.length > 0) out.set('tags', [...tags].sort().join(', '));
+  if (declared ? record.tags !== undefined : tags.length > 0) out.set('tags', JSON.stringify([...tags].sort()));
   return out;
 }
 

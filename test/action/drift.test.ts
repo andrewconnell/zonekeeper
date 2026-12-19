@@ -27,6 +27,23 @@ describe('reportDrift', () => {
     expect(gh.state.issues[0]!.body).toContain('# DNS plan: example.com');
   });
 
+  it('escapes zone-file text the way the plan comment does', async () => {
+    const { gh, api } = setup();
+    const plan = buildPlan(
+      {
+        zone: 'example.com',
+        credential: 'default',
+        records: [{ name: 'old', type: 'TXT', content: '<b>', managed: false, protected: '<!-- hide' }],
+      },
+      [{ id: 'r1', name: 'old.example.com', type: 'TXT', content: '<i>', ttl: 1, comment: null }],
+    );
+    await reportDrift(api, { 'example.com': plan });
+    const body = gh.state.issues[0]!.body!;
+    expect(body).toContain('`<i>` → `<b>`');
+    expect(body).toContain('— &lt;!-- hide');
+    expect(body.split('<!--')).toHaveLength(2); // the drift marker only
+  });
+
   it('shows the drifting values, shortened', async () => {
     const { gh, api } = setup();
     const long = 'x'.repeat(500);

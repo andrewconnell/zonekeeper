@@ -169,7 +169,7 @@ describe('renderMarkdown — the values each change writes', () => {
       '  - content: `hello`',
       '  - ttl: `300`',
       '  - comment: `test`',
-      '  - tags: `a:1, b:2`',
+      '  - tags: `["a:1","b:2"]`',
     ]);
   });
 
@@ -193,7 +193,7 @@ describe('renderMarkdown — the values each change writes', () => {
     const output = renderMarkdown(plan, zone);
     expect(linesAfter(output, 'MX @')).toEqual(['  - content: `mx.example.net`', '  - ttl: `auto`', '  - priority: `10`']);
     expect(linesAfter(output, 'SRV _sip._tcp')[0]).toBe(
-      '  - content: `port=5060 priority=1 target=sip.example.net weight=5`',
+      '  - content: `port=5060 priority=1 target="sip.example.net" weight=5`',
     );
   });
 
@@ -211,7 +211,7 @@ describe('renderMarkdown — the values each change writes', () => {
   it('shows a field one side does not have as none', () => {
     const plan = build(
       [
-        { name: '@', type: 'MX', content: 'mx.example.net', managed: true },
+        { name: '@', type: 'MX', content: 'mx.example.net', priority: 20, managed: true },
         { name: 'www', type: 'A', content: '192.0.2.1', comment: 'web', managed: true },
       ],
       [
@@ -220,7 +220,7 @@ describe('renderMarkdown — the values each change writes', () => {
       ],
     );
     const output = renderMarkdown(plan, zone);
-    expect(linesAfter(output, 'MX @')).toEqual(['  - priority: `10` → _none_']);
+    expect(linesAfter(output, 'MX @')).toEqual(['  - priority: `10` → `20`']);
     expect(linesAfter(output, 'A www')).toEqual(['  - comment: _none_ → `web`']);
   });
 
@@ -230,7 +230,7 @@ describe('renderMarkdown — the values each change writes', () => {
       [],
     );
     expect(linesAfter(renderMarkdown(plan, zone), 'SVCB _svc')[0]).toBe(
-      '  - content: `params={"alpn":["h2"]} priority=1 target=.`',
+      '  - content: `params={"alpn":["h2"]} priority=1 target="."`',
     );
   });
 
@@ -262,6 +262,20 @@ describe('renderMarkdown — the values each change writes', () => {
   it('keeps a value with backticks or line breaks inside its code span', () => {
     const plan = build([{ name: 'odd', type: 'TXT', content: 'a`b\nc', managed: true }], []);
     expect(linesAfter(renderMarkdown(plan, zone), 'TXT odd')[0]).toBe('  - content: ``a`b\\nc``');
+  });
+
+  it('shows priority only on MX, the one type apply sends it for', () => {
+    const plan = build([{ name: 'www', type: 'A', content: '192.0.2.1', priority: 10, managed: true }], []);
+    expect(linesAfter(renderMarkdown(plan, zone), 'A www')).toEqual([
+      '  - content: `192.0.2.1`',
+      '  - ttl: `auto`',
+      '  - proxied: `false`',
+    ]);
+  });
+
+  it('makes bidi controls and invisible characters visible', () => {
+    const plan = build([{ name: 'odd', type: 'TXT', content: 'a\u202Eb\u200Bc\uFEFF', managed: true }], []);
+    expect(linesAfter(renderMarkdown(plan, zone), 'TXT odd')[0]).toBe('  - content: `a\\u202Eb\\u200Bc\\uFEFF`');
   });
 
   it('shortens long values only when asked, keeping the start, the end and the length', () => {

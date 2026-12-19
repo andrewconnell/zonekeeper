@@ -130,6 +130,10 @@ jobs:
           version: 1.32.0
           min-severity: medium
           advanced-security: true
+          # the workflow `zonekeeper init` writes, as committed in examples/
+          inputs: |
+            .
+            examples/.github/workflows/zonekeeper.yml
 
       # The gate: fails on any unsuppressed medium-or-higher finding,
       # and annotates each finding on the PR.
@@ -140,6 +144,9 @@ jobs:
           min-severity: medium
           advanced-security: false
           annotations: true
+          inputs: |
+            .
+            examples/.github/workflows/zonekeeper.yml
 
   # Fails when .github/workflows/actions.lock no longer matches the
   # workflows and composite actions, or a locked commit no longer

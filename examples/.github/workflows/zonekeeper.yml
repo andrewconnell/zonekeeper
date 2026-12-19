@@ -1,0 +1,122 @@
+# Zonekeeper: cautious DNS-as-code for Cloudflare.
+# Plans DNS changes on pull requests, applies the reviewed plan when it
+# merges to main, and reports drift daily. Written by `zonekeeper init`;
+# this file is yours to edit. https://github.com/andrewconnell/zonekeeper
+name: zonekeeper
+
+on:
+  pull_request:
+    paths:
+      - 'zones/**'
+      - '.github/workflows/zonekeeper.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'zones/**'
+      - '.github/workflows/zonekeeper.yml'
+  schedule:
+    - cron: '29 22 * * *'
+  workflow_dispatch:
+    inputs:
+      allow-unreviewed:
+        description: Apply the current plan without a reviewed pull request (break-glass)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  # the plan, as a comment on the pull request; read token only
+  plan:
+    name: Plan
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: zonekeeper-plan-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      ZONEKEEPER_DEFAULT_READ: ${{ secrets.ZONEKEEPER_DEFAULT_READ }}
+    steps:
+      - name: Check out the zone files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan
+        uses: andrewconnell/zonekeeper@0000000000000000000000000000000000000000 # v0.0.0
+        with:
+          command: plan
+          zones: zones
+
+  # the reviewed plan, applied on main; the only job with the edit token.
+  # Keep the edit secrets in the zonekeeper-apply environment, limited
+  # to main, so no other branch can reach them.
+  apply:
+    name: Apply
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.allow-unreviewed))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: zonekeeper-apply
+    permissions:
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: zonekeeper-apply
+      cancel-in-progress: false
+    env:
+      ZONEKEEPER_DEFAULT_EDIT: ${{ secrets.ZONEKEEPER_DEFAULT_EDIT }}
+    steps:
+      - name: Check out the zone files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Apply
+        id: apply
+        uses: andrewconnell/zonekeeper@0000000000000000000000000000000000000000 # v0.0.0
+        with:
+          command: apply
+          zones: zones
+          allow-unreviewed: ${{ inputs.allow-unreviewed || false }}
+
+      - name: Keep the pre-apply snapshots
+        if: always() && steps.apply.outputs.snapshot-dir != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zonekeeper-snapshots-${{ github.run_id }}
+          path: ${{ steps.apply.outputs.snapshot-dir }}
+          retention-days: 90
+
+  # daily: one issue per drifting zone; read token only
+  drift:
+    name: Drift
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && !inputs.allow-unreviewed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      ZONEKEEPER_DEFAULT_READ: ${{ secrets.ZONEKEEPER_DEFAULT_READ }}
+    steps:
+      - name: Check out the zone files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Report drift
+        uses: andrewconnell/zonekeeper@0000000000000000000000000000000000000000 # v0.0.0
+        with:
+          command: drift
+          zones: zones

@@ -28,21 +28,25 @@ npm run actions:lock:verify      # verify the lockfile without rewriting it
 
 Repo tooling is TypeScript run directly by Node type stripping: `node scripts/foo.mts`. The package itself compiles to `dist/`. See `.claude/rules/TYPESCRIPT.md`.
 
+`npm run build` also bundles the Action into `dist/action/index.js` (`scripts/bundle-action.mts`, esbuild). That file is committed: after any change under `src/`, run `npm run build` and commit `dist/action` with it, or the Node 24 test leg fails. The bundle reads the package version at run time, so a release-please version bump needs no rebuild.
+
 ## Repo Structure
 
 ```text
 src/engine/        the engine: zone file loading and validation, diff, apply, plan rendering
 src/engine/cloudflare.ts  the only module that calls the Cloudflare API
-src/cli/           the zonekeeper CLI; from #9, src/ also holds the Action
+src/cli/           the zonekeeper CLI
+src/action/        the GitHub Action: runner I/O, GitHub REST calls, plan comment, drift issues
+dist/action/       the Action bundle GitHub runs (committed; CI fails when stale)
+action.yml         the Action's metadata (node24, dist/action/index.js)
 schema/            the zone file JSON Schema, shipped in the npm package
+examples/          a sample zone file and the workflow `init` writes, linted in CI
 test/              Vitest tests for src/, with example.com fixtures in test/fixtures/
 scripts/           repo tooling and guard tests (.mts)
 docs/              documentation, specs, and ADRs (docs/adrs/)
 .github/           workflows and composite actions
 .claude/           Claude Code settings, rules, and commands
 ```
-
-Later issues add `action.yml` (#9) and `examples/` (a sample zone file and the generated workflow).
 
 ## Rules
 

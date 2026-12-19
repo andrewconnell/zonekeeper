@@ -17,7 +17,7 @@ Every file this repo maintains is TypeScript. Git may track no `.js`, `.mjs`, `.
 
 Zonekeeper is published to npm and runs as a JavaScript Action, so `src/` builds to `dist/` with `tsc -p tsconfig.build.json` (`rootDir: src`, `outDir: dist`). Relative imports in `src/` and `test/` name the `.ts` file (`import { run } from './main.ts'`); `rewriteRelativeImportExtensions` rewrites them to `.js` in the output. The plain `tsconfig.json` stays `noEmit` and covers `src`, `test` and `vitest.config.mts`. Vitest runs the tests in Node, with coverage over `src/`. The same erasable-syntax rule applies, so the sources also run under type stripping (the bin test spawns `src/cli/bin.ts` directly).
 
-`dist/` is git-ignored for now. What of it is committed for the Action, and the check that it matches a fresh build, arrive with the packaging work (#10).
+`dist/` is git-ignored except `dist/action/`, the Action's esbuild bundle (`scripts/bundle-action.mts`), which GitHub runs as committed. `tsconfig.build.json` excludes `src/action/`, so `tsc` builds only the CLI. CI fails when the committed bundle differs from a fresh build. The bundle is the one `ALLOWLIST` entry in `scripts/typescript-only.mts`.
 
 ## Typing policy
 

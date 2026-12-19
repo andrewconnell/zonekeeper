@@ -99,7 +99,7 @@ The Action's inputs:
 | --- | --- | --- |
 | `command` | (required) | `validate`, `plan`, `apply` or `drift`. The Action never guesses it from the event. |
 | `zones` | `zones` | The folder of zone files. |
-| `github-token` | `${{ github.token }}` | Keep the default. Apply trusts only plan comments that `github-actions[bot]` wrote. |
+| `github-token` | `${{ github.token }}` | Keep the default. Apply trusts only a plan comment that `github-actions[bot]` wrote and that nobody else edited. |
 | `allow-unreviewed` | `false` | `apply` on `workflow_dispatch` only: apply a plan that no pull request reviewed. |
 
 A pull request from a fork or from Dependabot gets no secrets, so the `plan` job validates the zone files, writes the job summary and skips the plan. Zonekeeper never uses `pull_request_target`.

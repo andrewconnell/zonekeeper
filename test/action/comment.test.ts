@@ -20,6 +20,7 @@ const planWith = (names: string[]): Plan => buildPlan({ zone: 'example.com', cre
 
 const comment = (over: Partial<Comment>): Comment => ({
   id: 1,
+  node_id: 'IC_1',
   body: `${PLAN_MARKER}\nbody\n<!-- zonekeeper:fingerprint=${FP} -->`,
   user: { login: BOT },
   created_at: '2026-12-01T00:00:00Z',

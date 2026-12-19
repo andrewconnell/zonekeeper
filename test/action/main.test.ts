@@ -248,9 +248,20 @@ describe('runAction: apply', () => {
     expect(summary).toContain('reviewed in #7');
   });
 
+  it('ignores a plan comment someone else edited, and writes nothing', async () => {
+    const gh = await reviewed(oneCreate);
+    const [comment] = gh.state.comments.get(7)!;
+    gh.state.editors.set(comment!.node_id, 'octocat');
+    const cf = fakeCloudflare(oneCreate());
+    const { code, errors } = await act({ command: 'apply', env: onMain(), gh, cf });
+    expect(code).toBe(1);
+    expect(errors[0]).toMatch(/^no reviewed plan for c0ffee0: the plan comment on #7 was last edited by octocat, not github-actions\[bot\]/);
+    expect(writes(cf)).toEqual([]);
+  });
+
   it('picks the merged PR by merge_commit_sha', async () => {
     const gh = await reviewed(oneCreate);
-    gh.state.comments.set(8, [{ id: 99, body: `${PLAN_MARKER}\n<!-- zonekeeper:fingerprint=zk1:other -->`, user: { login: 'github-actions[bot]' }, created_at: '2026-12-03T00:00:00Z' }]);
+    gh.state.comments.set(8, [{ id: 99, node_id: 'IC_99', body: `${PLAN_MARKER}\n<!-- zonekeeper:fingerprint=zk1:other -->`, user: { login: 'github-actions[bot]' }, created_at: '2026-12-03T00:00:00Z' }]);
     gh.state.pulls.set(SHA, [
       { number: 8, merge_commit_sha: 'f'.repeat(40), merged_at: null },
       { number: 7, merge_commit_sha: SHA, merged_at: '2026-12-02T00:00:00Z' },

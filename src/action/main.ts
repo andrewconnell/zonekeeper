@@ -9,7 +9,7 @@ import { applyPlanned, planZone } from '../engine/reconcile.ts';
 import { renderMarkdown } from '../engine/render.ts';
 import type { Plan } from '../engine/types.ts';
 import { loadZones, type ZoneEntry } from '../engine/zones.ts';
-import { findPlanComment, readFingerprint, renderComment, upsertPlanComment } from './comment.ts';
+import { BOT, findPlanComment, readFingerprint, renderComment, upsertPlanComment } from './comment.ts';
 import { reportDrift } from './drift.ts';
 import { GitHub } from './github.ts';
 import { actionsRuntime, input, type Runtime } from './runtime.ts';
@@ -155,24 +155,33 @@ export async function runAction(rt: Runtime): Promise<number> {
     } else {
       const api = gh();
       const pr = (await api.pullsForCommit(sha)).find((p) => p.merge_commit_sha === sha);
-      const reviewed = pr && readFingerprint(findPlanComment(await api.listIssueComments(pr.number))?.body ?? '');
-      if (!pr || !reviewed) {
+      const comment = pr && findPlanComment(await api.listIssueComments(pr.number));
+      const editor = comment && (await api.commentEditor(comment.node_id));
+      const reviewed = comment && readFingerprint(comment.body);
+      const why = !pr
+        ? 'no pull request merged this commit'
+        : !reviewed
+          ? `#${pr.number} has no Zonekeeper plan comment`
+          : editor !== undefined && editor !== BOT
+            ? `the plan comment on #${pr.number} was last edited by ${editor}, not ${BOT}`
+            : undefined;
+      if (why !== undefined) {
         rt.summary(plansMarkdown(plans, fp));
         rt.error(
-          `no reviewed plan for ${sha.slice(0, 7)}: ${pr ? `#${pr.number} has no Zonekeeper plan comment` : 'no pull request merged this commit'}; nothing was written. To apply anyway, run the workflow by hand with allow-unreviewed: true after checking the plan in the summary`,
+          `no reviewed plan for ${sha.slice(0, 7)}: ${why}; nothing was written. To apply anyway, run the workflow by hand with allow-unreviewed: true after checking the plan in the summary`,
         );
         return 1;
       }
       if (reviewed !== fp) {
         rt.summary(
-          `${plansMarkdown(plans, fp)}\n**The plan changed since #${pr.number} was reviewed.** ` +
+          `${plansMarkdown(plans, fp)}\n**The plan changed since #${pr!.number} was reviewed.** ` +
             'If a record was changed outside the zone files (in the Cloudflare dashboard, say), undo the change and re-run this job: the plan then matches the review. ' +
             'Otherwise check the plan above and run the workflow by hand with `allow-unreviewed: true`.\n',
         );
-        rt.error(`the plan changed since #${pr.number} was reviewed: reviewed ${reviewed}, now ${fp}; nothing was written`);
+        rt.error(`the plan changed since #${pr!.number} was reviewed: reviewed ${reviewed}, now ${fp}; nothing was written`);
         return 1;
       }
-      reviewedIn = `#${pr.number}`;
+      reviewedIn = `#${pr!.number}`;
     }
 
     const lines: string[] = [];

@@ -83,7 +83,7 @@ Order, per zone: what will be written (managed changes), then drift that will no
 ```
 
 - `github-token` must be the workflow's own token (`${{ github.token }}`, the default). Call: trust is decided by the comment author `github-actions[bot]`, so a comment posted with another token could never be trusted; the Action detects a different token (its comment's author is not `github-actions[bot]`) and fails with that explanation instead of failing every merge later.
-- Found by the `<!-- zonekeeper:plan -->` marker **and** authored by `github-actions[bot]` (the identity of the workflow's `GITHUB_TOKEN`); updated in place, never duplicated. Apply reads the fingerprint only from such a comment, so a fingerprint pasted into a comment by anyone else is ignored.
+- Found by the `<!-- zonekeeper:plan -->` marker **and** authored by `github-actions[bot]` (the identity of the workflow's `GITHUB_TOKEN`); updated in place, never duplicated. Apply reads the fingerprint only from such a comment, and only when its last editor (GraphQL `IssueComment.editor`) is nobody or `github-actions[bot]`, so a fingerprint pasted into a comment, or edited into the bot's comment, by anyone else is ignored.
 - A comment over GitHub's 65,536-character limit is truncated with a note pointing to the job summary, which holds the full plan; the fingerprint markers are always kept.
 
 ### Fingerprint

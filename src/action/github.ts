@@ -1,6 +1,8 @@
 /** An issue or pull request comment, as the REST API returns it. */
 export interface Comment {
   id: number;
+  /** The GraphQL id, for reading who last edited it. */
+  node_id: string;
   body: string;
   user: { login: string };
   created_at: string;
@@ -38,8 +40,11 @@ export class GitHub {
     this.api = api;
   }
 
-  private async call<T>(method: string, path: string, body?: object): Promise<T> {
-    const full = `/repos/${this.repo}${path}`;
+  private call<T>(method: string, path: string, body?: object): Promise<T> {
+    return this.request(method, `/repos/${this.repo}${path}`, body);
+  }
+
+  private async request<T>(method: string, full: string, body?: object): Promise<T> {
     const response = await this.fetchImpl(`${this.api}${full}`, {
       method,
       headers: {
@@ -102,6 +107,23 @@ export class GitHub {
 
   updateIssue(number: number, body: string): Promise<Issue> {
     return this.call('PATCH', `/issues/${number}`, { body });
+  }
+
+  /**
+   * Who last edited a comment, or undefined if nobody has. REST does not
+   * say, and an author check alone would trust a bot comment a person
+   * edited afterwards.
+   */
+  async commentEditor(nodeId: string): Promise<string | undefined> {
+    const query = 'query($id: ID!) { node(id: $id) { ... on IssueComment { editor { login } } } }';
+    const result = await this.request<{
+      data?: { node: { editor: { login: string } | null } };
+      errors?: { message: string }[];
+    }>('POST', '/graphql', { query, variables: { id: nodeId } });
+    if (result.errors?.length) {
+      throw new Error(`GitHub API POST /graphql: ${result.errors.map((e) => e.message).join('; ')}`);
+    }
+    return result.data!.node.editor?.login;
   }
 
   async closeIssue(number: number, comment: string): Promise<void> {

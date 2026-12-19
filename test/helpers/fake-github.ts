@@ -13,6 +13,8 @@ export interface FakeGitHubState {
   issues: (Issue & { state: 'open' | 'closed'; pull_request?: object })[];
   /** Commit sha → the pull requests GitHub associates with it. */
   pulls: Map<string, PullRef[]>;
+  /** Comment node id → the login that last edited it (GraphQL `editor`). */
+  editors: Map<string, string>;
 }
 
 /**
@@ -25,7 +27,7 @@ export interface FakeGitHubState {
 export function fakeGitHub(options: { login?: string; status?: number } = {}) {
   const login = options.login ?? 'github-actions[bot]';
   const calls: FakeGitHubCall[] = [];
-  const state: FakeGitHubState = { comments: new Map(), issues: [], pulls: new Map() };
+  const state: FakeGitHubState = { comments: new Map(), issues: [], pulls: new Map(), editors: new Map() };
   let next = 1;
   let clock = Date.parse('2026-12-01T00:00:00Z');
   const stamp = () => new Date((clock += 1000)).toISOString();
@@ -43,6 +45,13 @@ export function fakeGitHub(options: { login?: string; status?: number } = {}) {
     const token = String((init.headers as Record<string, string>).Authorization).replace('Bearer ', '');
     const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
     const path = url.pathname.replace(/^\/repos\/[^/]+\/[^/]+/, '');
+    if (url.pathname === '/graphql') {
+      calls.push({ method, path: '/graphql', token, ...(body ? { body } : {}) });
+      if (options.status) return json({ message: 'refused' }, options.status);
+      const id = String((body!.variables as { id: string }).id);
+      const editor = state.editors.get(id);
+      return json({ data: { node: { editor: editor ? { login: editor } : null } } });
+    }
     calls.push({ method, path: `${path}${url.search}`, token, ...(body ? { body } : {}) });
     if (options.status) return json({ message: 'refused' }, options.status);
 
@@ -50,7 +59,8 @@ export function fakeGitHub(options: { login?: string; status?: number } = {}) {
     if (comments) {
       const list = state.comments.get(Number(comments[1])) ?? [];
       if (method === 'GET') return page(url, list);
-      const comment: Comment = { id: next++, body: String(body!.body), user: { login }, created_at: stamp() };
+      const id = next++;
+      const comment: Comment = { id, node_id: `IC_${id}`, body: String(body!.body), user: { login }, created_at: stamp() };
       state.comments.set(Number(comments[1]), [...list, comment]);
       return json(comment, 201);
     }
@@ -60,6 +70,7 @@ export function fakeGitHub(options: { login?: string; status?: number } = {}) {
         const found = list.find((c) => c.id === Number(comment[1]));
         if (found) {
           found.body = String(body!.body);
+          state.editors.set(found.node_id, login);
           return json(found);
         }
       }

@@ -63,18 +63,18 @@ Zonekeeper ships as an npm CLI and as a GitHub Action. Each needs a version, and
 
 The rules:
 
-- **One unit:** component `zonekeeper`, root `.`, tags `vX.Y.Z`, version in the root `package.json`. A floating `v1` tag is added for the Marketplace at 1.0 (#10); docs and `zonekeeper init` always pin by SHA.
+- **One unit:** component `zonekeeper`, root `.`, tags `vX.Y.Z`, version in the root `package.json`. A floating major tag (`v0`, then `v1`) follows each release (ADR [0013](0013-releases-publish-to-npm-by-trusted-publishing.md)); docs and `zonekeeper init` always pin by SHA.
 - **Manifest mode.** `feat` is minor, `fix`, `perf` and `revert` are patch, `!` or `BREAKING CHANGE:` is major, and `chore`, `docs`, `refactor`, `style`, `test`, `ci` and `build` do not bump.
-- **`bump-minor-pre-major`.** Before 1.0 a breaking change bumps the minor. v1.0.0 is cut deliberately with `release-as` when the launch criteria in #12 are met.
+- **`bump-minor-pre-major`.** Before 1.0 a breaking change bumps the minor. v1.0.0 is cut deliberately with `release-as` when the launch criteria in [#12](https://github.com/andrewconnell/zonekeeper/issues/12) are met.
 - **Squash-only merges** and a **GitHub App token** for release-please, as in Slingshot: a tag or merge made with `GITHUB_TOKEN` triggers no other workflow, and the App requests only Contents and Pull requests.
 - **The release PR title carries no bracket group:** `chore: release${component} ${version}`, which renders as `chore: release 0.1.0`. A guard test round-trips it through the shipped parser. Never retitle a release PR.
-- **The `0.0.1` name-hold** is published by hand from `main` with `npm publish`; `publishConfig.tag: next` keeps it off `latest`. Trusted publishing with provenance replaces this in #10.
+- **npm:** the package is `@andrewconnell/zonekeeper`, and each release is published by trusted publishing to the `next` dist-tag (ADR [0013](0013-releases-publish-to-npm-by-trusted-publishing.md)). The unscoped `zonekeeper` `0.0.1` is a deprecated name-hold.
 
 ## Consequences
 
 Positive Impacts:
 
-- `uses: andrewconnell/zonekeeper@<sha> # v1.2.3` and `npx zonekeeper@1.2.3` name the same code.
+- `uses: andrewconnell/zonekeeper@<sha> # v1.2.3` and `npx @andrewconnell/zonekeeper@1.2.3` name the same code.
 - Pre-1.0 breaking changes cannot cut 1.0.0 by accident.
 
 Trade-Offs:
@@ -87,7 +87,7 @@ Risks & Mitigations:
 
 Follow-Up Actions:
 
-- #10: trusted publishing, the `dist/` check, the floating `v1` tag and the Marketplace listing.
+- [#10](https://github.com/andrewconnell/zonekeeper/issues/10): the Marketplace listing, and v1.0.0 with npm `latest`.
 
 ## References
 

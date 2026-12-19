@@ -61,3 +61,15 @@ test('the built bin finds the schema it ships with', () => {
   );
   assert.equal(out, '✔ test/fixtures/zones/example.com.yaml is valid\n');
 });
+
+test('the package is scoped, and its command is still zonekeeper', () => {
+  const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
+    name: string;
+    bin: Record<string, string>;
+    publishConfig: { access: string; tag: string };
+  };
+  assert.equal(pkg.name, '@andrewconnell/zonekeeper');
+  assert.deepEqual(Object.keys(pkg.bin), ['zonekeeper']);
+  // a scoped package is private on npm unless it says otherwise
+  assert.equal(pkg.publishConfig.access, 'public');
+});

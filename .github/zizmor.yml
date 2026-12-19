@@ -7,3 +7,13 @@
 rules:
   self-repository:
     disable: true
+  # examples/.github/workflows/zonekeeper.yml is `init` output rendered
+  # with a placeholder pin (40 zeros, v0.0.0; a test asserts it), so the
+  # online audits can never find that commit or its tag. No workflow in
+  # .github/workflows is named zonekeeper.yml.
+  impostor-commit:
+    ignore:
+      - zonekeeper.yml
+  ref-version-mismatch:
+    ignore:
+      - zonekeeper.yml

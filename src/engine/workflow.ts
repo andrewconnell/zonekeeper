@@ -177,17 +177,22 @@ export interface EnvEdit {
 /**
  * Add the env lines an existing workflow lacks for `credentials`, editing
  * the YAML document so comments survive. A job renamed or removed by the
- * user cannot be guessed at: its new lines are returned for the user to place.
+ * user, an env that is not a map, or a file that is not valid YAML cannot
+ * be edited safely: the new lines are returned for the user to place.
  */
 export function addCredentialEnv(text: string, credentials: string[]): EnvEdit {
   const doc = parseDocument(text);
   const added: string[] = [];
   const unplaced: string[] = [];
   for (const [job, mode] of JOB_MODES) {
-    const node = doc.getIn(['jobs', job]);
+    const node = doc.errors.length === 0 ? doc.getIn(['jobs', job]) : undefined;
+    const env = isMap(node) ? (node as YAMLMap).get('env', true) : undefined;
+    // a job with no env gets one; an env that is not a map (an empty
+    // `env:` left behind, or an expression) cannot be edited safely
+    const editable = isMap(node) && (env === undefined || isMap(env));
     for (const credential of [...new Set(credentials)].sort()) {
       const name = credentialEnv(credential, mode);
-      if (!isMap(node)) {
+      if (!editable) {
         // a renamed job already holds the credentials it had; only a name
         // the workflow has never seen needs placing by hand
         if (!text.includes(name)) unplaced.push(`jobs.${job}.env.${name}: ${secret(name)}`);

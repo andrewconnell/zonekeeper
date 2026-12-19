@@ -698,7 +698,18 @@ describe('zonekeeper init', () => {
     expect(text.startsWith('# mine\n')).toBe(true);
     expect(text).toContain('ZONEKEEPER_PERSONAL_EDIT');
     expect(out).toContain('✔ added to .github/workflows/zonekeeper.yml: jobs.plan.env.ZONEKEEPER_PERSONAL_READ, jobs.apply.env.ZONEKEEPER_PERSONAL_EDIT\n');
-    expect(out).toContain('add by hand (the job is not in the workflow):\n  jobs.drift.env.ZONEKEEPER_PERSONAL_READ: ${{ secrets.ZONEKEEPER_PERSONAL_READ }}\n');
+    expect(out).toContain('could not place these lines in the workflow; add them by hand:\n  jobs.drift.env.ZONEKEEPER_PERSONAL_READ: ${{ secrets.ZONEKEEPER_PERSONAL_READ }}\n');
+  });
+
+  it('reports, not crashes, on a workflow it cannot read as YAML', async () => {
+    const cwd = tmp();
+    const file = join(mkdirp(cwd, '.github/workflows'), 'zonekeeper.yml');
+    writeFileSync(file, 'jobs:\n  plan: [\n');
+    const { code, out } = await call(['init', 'example.net'], { env: { ZONEKEEPER_DEFAULT_READ: 'r' }, fetch: fakeCloudflare(importable()).fetch, cwd });
+    expect(code).toBe(0);
+    expect(readFileSync(file, 'utf8')).toBe('jobs:\n  plan: [\n');
+    expect(out).toContain('could not place these lines in the workflow; add them by hand:\n  jobs.plan.env.ZONEKEEPER_DEFAULT_READ');
+    expect(out).toContain('gh secret set ZONEKEEPER_DEFAULT_READ\n');
   });
 
   it('leaves an existing workflow byte-identical when it has every credential', async () => {

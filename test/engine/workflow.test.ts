@@ -135,6 +135,23 @@ describe('addCredentialEnv', () => {
     expect(workflow(out).jobs.plan!.env).toEqual({ ZONEKEEPER_DEFAULT_READ: '${{ secrets.ZONEKEEPER_DEFAULT_READ }}' });
   });
 
+  it('places nothing in an env that is not a map, and reports its lines', () => {
+    for (const env of ['env:', 'env: ${{ fromJSON(vars.ENV) }}']) {
+      const text = `jobs:\n  plan:\n    ${env}\n  apply:\n    env: {}\n  drift:\n    env: {}\n`;
+      const { added, unplaced } = addCredentialEnv(text, ['default']);
+      expect(unplaced).toEqual(['jobs.plan.env.ZONEKEEPER_DEFAULT_READ: ${{ secrets.ZONEKEEPER_DEFAULT_READ }}']);
+      expect(added).toEqual(['jobs.apply.env.ZONEKEEPER_DEFAULT_EDIT', 'jobs.drift.env.ZONEKEEPER_DEFAULT_READ']);
+    }
+  });
+
+  it('leaves a workflow with YAML errors alone and reports every line', () => {
+    const text = 'jobs:\n  plan: [\n';
+    const { text: out, added, unplaced } = addCredentialEnv(text, ['default']);
+    expect(out).toBe(text);
+    expect(added).toEqual([]);
+    expect(unplaced).toHaveLength(3);
+  });
+
   it('prints env lines it cannot place', () => {
     const text = renderWorkflow(opts).replace('\n  plan:\n', '\n  preview:\n');
     const { unplaced, added } = addCredentialEnv(text, ['default', 'side-project']);

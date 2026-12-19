@@ -410,7 +410,7 @@ async function init(args: Args, io: Io): Promise<number> {
       io.out(`${WORKFLOW_PATH} already has every credential\n`);
     }
     if (unplaced.length > 0) {
-      io.out(`add by hand (the job is not in the workflow):\n${unplaced.map((line) => `  ${line}\n`).join('')}`);
+      io.out(`could not place these lines in the workflow; add them by hand:\n${unplaced.map((line) => `  ${line}\n`).join('')}`);
     }
   } else {
     const version = packageVersion();

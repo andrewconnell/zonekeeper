@@ -11,12 +11,12 @@ approval_date: 2026-12-19
 
 ### Problem
 
-Each release must reach npm as the CLI, with the same version as the Action, and no long-lived npm token may exist. Before v1.0.0, a release must not become what `npm install zonekeeper` installs.
+Each release must reach npm as the CLI, with the same version as the Action, and no long-lived npm token may exist. Before v1.0.0, a release must not become what `npm install @andrewconnell/zonekeeper` installs.
 
 ### Current State
 
 - release-please cuts `vX.Y.Z` tags and GitHub Releases (ADR [0003](0003-one-release-unit-with-v-tags.md)).
-- `0.0.1` holds the npm name. It was published by hand, and `publishConfig.tag` is `next`.
+- The package is `@andrewconnell/zonekeeper`, and `publishConfig.tag` is `next`. The unscoped `zonekeeper` `0.0.1` was an earlier name-hold, now deprecated.
 - The Action runs from the committed bundle at a tag (ADR [0012](0012-edit-token-lives-in-a-main-only-environment.md)).
 - Claude Code sessions cannot run `npm publish` or `npm dist-tag`.
 
@@ -28,7 +28,7 @@ Each release must reach npm as the CLI, with the same version as the Action, and
 
 ### Constraints & Considerations
 
-- npm trusted publishing is configured on a package that already exists, so the first version was published by hand.
+- npm trusted publishing is configured on a package that already exists, so the first version of the scoped package is published by hand.
 - Trusted publishing needs npm 11.5.1 or later.
 - A release job that restores a dependency cache can publish what a poisoned cache holds.
 
@@ -59,7 +59,7 @@ Each release must reach npm as the CLI, with the same version as the Action, and
 ### Negative
 
 - Until the trusted publisher is configured on npmjs.com, `publish-npm` fails on each release. The tag and the GitHub Release are not affected.
-- Pre-1.0 users must install `zonekeeper@next`.
+- Pre-1.0 users must install `@andrewconnell/zonekeeper@next`.
 
 ## References
 

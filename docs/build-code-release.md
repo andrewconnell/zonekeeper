@@ -91,11 +91,11 @@ ADR [0013](adrs/0013-releases-publish-to-npm-by-trusted-publishing.md) records t
 | `move-major-tag` | Points `v<major>` (`v0` until v1.0.0) at the release commit, so `uses: andrewconnell/zonekeeper@v0` follows the newest release. Docs and `init` pin a full SHA. | the release-please App token, `contents: write` |
 | `publish-npm` | Checks out the release commit, installs without a cache, and runs `npm publish --provenance` in the `npm-publish` environment. It fails when `package.json` and the tag disagree, and does nothing when the version is already on npm. | none stored: npm trusts the workflow through OIDC (`id-token: write` on this job only) |
 
-`publishConfig.tag` is `next`, so every release before v1.0.0 goes to the `next` dist-tag, and `npm install zonekeeper` still gets the `0.0.1` name-hold. The npm package leaves out `dist/action/`: GitHub runs the Action from the repository at its tag.
+`publishConfig.tag` is `next`, so every release before v1.0.0 goes to the `next` dist-tag. npm points `latest` at a package's first version, so `latest` stays on the version published by hand until v1.0.0 moves it. The package is `@andrewconnell/zonekeeper`; its command is `zonekeeper`. The unscoped `zonekeeper` on npm is a deprecated `0.0.1` name-hold. The npm package leaves out `dist/action/`: GitHub runs the Action from the repository at its tag.
 
 **The Marketplace** lists the Action from a GitHub Release. The listing name is `Zonekeeper DNS for Cloudflare`, from `name:` in `action.yml`. A person lists it once, by editing a release on GitHub and selecting **Publish this Action to the GitHub Marketplace**. Later releases update the listing.
 
-**v1.0.0** is a person's step, after the dogfooding in [#12](https://github.com/andrewconnell/zonekeeper/issues/12): merge a `feat!:` change or set `release-as: 1.0.0`, then move npm `latest` by hand with `npm dist-tag add zonekeeper@1.0.0 latest`, and change `publishConfig.tag` to `latest`.
+**v1.0.0** is a person's step, after the dogfooding in [#12](https://github.com/andrewconnell/zonekeeper/issues/12): merge a `feat!:` change or set `release-as: 1.0.0`, then move npm `latest` by hand with `npm dist-tag add @andrewconnell/zonekeeper@1.0.0 latest`, and change `publishConfig.tag` to `latest`.
 
 `.claude/settings.json` denies `npm publish`, `npm unpublish`, `npm dist-tag` and `npm deprecate` to Claude Code sessions, so a person runs any of these by hand.
 
@@ -201,7 +201,18 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
    gh api -X POST repos/$REPO/environments/npm-publish/deployment-branch-policies -f name=main -f type=branch
    ```
 
-1. On npmjs.com, open the `zonekeeper` package settings and add a trusted publisher: GitHub Actions, organization or user `andrewconnell`, repository `zonekeeper`, workflow `release-please.yml`, environment `npm-publish`. Then, under **Publishing access**, select **Require two-factor authentication and disallow tokens**.
+1. Publish the first version of `@andrewconnell/zonekeeper` by hand, from the newest release tag, because npm adds a trusted publisher only to a package that exists. Then deprecate the unscoped name-hold.
+
+   ```bash
+   git switch --detach "$(gh release view --json tagName -q .tagName)"
+   npm ci
+   npm login
+   npm publish                      # builds through prepublishOnly; publishConfig sends it to next
+   npm deprecate zonekeeper@0.0.1 "renamed to @andrewconnell/zonekeeper"
+   git switch main
+   ```
+
+1. On npmjs.com, open the `@andrewconnell/zonekeeper` package settings and add a trusted publisher: GitHub Actions, organization or user `andrewconnell`, repository `zonekeeper`, workflow `release-please.yml`, environment `npm-publish`. Then, under **Publishing access**, select **Require two-factor authentication and disallow tokens**.
 
 1. Confirm the ruleset and the merge settings took effect.
 

@@ -248,6 +248,17 @@ describe('runAction: apply', () => {
     expect(summary).toContain('reviewed in #7');
   });
 
+  it('trusts a plan comment the bot itself edited on a later push', async () => {
+    const gh = await reviewed(oneCreate);
+    await act({ command: 'plan', env: READ, event: PR, gh, cf: fakeCloudflare(oneCreate()) });
+    expect(gh.state.comments.get(7)).toHaveLength(1);
+    const cf = fakeCloudflare(oneCreate());
+    const { code, errors } = await act({ command: 'apply', env: onMain(), gh, cf });
+    expect(errors).toEqual([]);
+    expect(code).toBe(0);
+    expect(writes(cf)).toHaveLength(1);
+  });
+
   it('ignores a plan comment someone else edited, and writes nothing', async () => {
     const gh = await reviewed(oneCreate);
     const [comment] = gh.state.comments.get(7)!;

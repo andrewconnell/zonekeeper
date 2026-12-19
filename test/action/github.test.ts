@@ -75,6 +75,14 @@ describe('GitHub', () => {
     expect(gh.calls.at(-1)).toMatchObject({ method: 'POST', path: '/graphql', body: { variables: { id: created.node_id } } });
   });
 
+  it('keeps a user who calls themselves github-actions apart from the bot', async () => {
+    const gh = fakeGitHub();
+    const api = new GitHub('t', REPO, gh.fetch);
+    const created = await api.createIssueComment(7, 'one');
+    gh.state.editors.set(created.node_id, 'github-actions');
+    expect(await api.commentEditor(created.node_id)).toBe('github-actions');
+  });
+
   it('fails on a GraphQL error', async () => {
     const fetchImpl = (async () => new Response(JSON.stringify({ errors: [{ message: 'Could not resolve to a node' }] }))) as unknown as typeof fetch;
     await expect(new GitHub('t', REPO, fetchImpl).commentEditor('IC_x')).rejects.toThrow(

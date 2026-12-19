@@ -13,7 +13,10 @@ export interface FakeGitHubState {
   issues: (Issue & { state: 'open' | 'closed'; pull_request?: object })[];
   /** Commit sha → the pull requests GitHub associates with it. */
   pulls: Map<string, PullRef[]>;
-  /** Comment node id → the login that last edited it (GraphQL `editor`). */
+  /**
+   * Comment node id → the REST login that last edited it. GraphQL
+   * answers as GitHub does: a bot without its `[bot]` suffix, typed Bot.
+   */
   editors: Map<string, string>;
 }
 
@@ -50,7 +53,9 @@ export function fakeGitHub(options: { login?: string; status?: number } = {}) {
       if (options.status) return json({ message: 'refused' }, options.status);
       const id = String((body!.variables as { id: string }).id);
       const editor = state.editors.get(id);
-      return json({ data: { node: { editor: editor ? { login: editor } : null } } });
+      const bot = editor?.endsWith('[bot]');
+      const login = bot ? editor!.slice(0, -'[bot]'.length) : editor;
+      return json({ data: { node: { editor: editor ? { login, __typename: bot ? 'Bot' : 'User' } : null } } });
     }
     calls.push({ method, path: `${path}${url.search}`, token, ...(body ? { body } : {}) });
     if (options.status) return json({ message: 'refused' }, options.status);

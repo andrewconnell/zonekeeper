@@ -15252,13 +15252,20 @@ var GitHub = class {
    * say, and an author check alone would trust a bot comment a person
    * edited afterwards.
    */
+  /**
+   * Who last edited a comment, as REST names them. GraphQL drops a bot's
+   * `[bot]` suffix (`github-actions`, typed Bot), which a user account
+   * could otherwise match, so the suffix comes back from the type.
+   */
   async commentEditor(nodeId) {
-    const query = "query($id: ID!) { node(id: $id) { ... on IssueComment { editor { login } } } }";
+    const query = "query($id: ID!) { node(id: $id) { ... on IssueComment { editor { login __typename } } } }";
     const result = await this.request("POST", "/graphql", { query, variables: { id: nodeId } });
     if (result.errors?.length) {
       throw new Error(`GitHub API POST /graphql: ${result.errors.map((e) => e.message).join("; ")}`);
     }
-    return result.data.node.editor?.login;
+    const editor = result.data.node.editor;
+    if (!editor) return void 0;
+    return editor.__typename === "Bot" ? `${editor.login}[bot]` : editor.login;
   }
   async closeIssue(number, comment) {
     await this.createIssueComment(number, comment);

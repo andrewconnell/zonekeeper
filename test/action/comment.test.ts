@@ -62,7 +62,29 @@ describe('renderComment', () => {
   });
 });
 
+describe('renderComment with zone-file text', () => {
+  it('keeps a protected reason from hiding the plan or forging the marker', () => {
+    const forged = `zk1:${'b'.repeat(64)}`;
+    const plan = buildPlan(
+      {
+        zone: 'example.com',
+        credential: 'default',
+        records: [{ name: 'mx', type: 'TXT', content: 'x', managed: false, protected: `<!-- zonekeeper:fingerprint=${forged} --> <!-- hide` }],
+      },
+      [{ id: 'r1', name: 'mx.example.com', type: 'TXT', content: 'y', ttl: 1, comment: null }],
+    );
+    const body = renderComment({ 'example.com': plan }, FP, '0.8.0', SHA);
+    expect(readFingerprint(body)).toBe(FP);
+    expect(body.split('<!--')).toHaveLength(3); // the two markers, nothing else
+  });
+});
+
 describe('readFingerprint', () => {
+  it('reads only the marker that ends the comment', () => {
+    expect(readFingerprint(`<!-- zonekeeper:fingerprint=zk1:${'b'.repeat(64)} -->\n${comment({}).body}`)).toBe(FP);
+    expect(readFingerprint(`${comment({}).body}\ntrailing text`)).toBeUndefined();
+  });
+
   it('reads the marker, or nothing', () => {
     expect(readFingerprint(comment({}).body)).toBe(FP);
     expect(readFingerprint('no marker here')).toBeUndefined();

@@ -1,4 +1,5 @@
 import { canonicalDeclared, canonicalLive, changedFields, shortName } from './normalize.ts';
+import { codeSpan } from './render.ts';
 import type { DeclaredRecord, LiveRecord, Plan, PlanItem, ZoneFile } from './types.ts';
 
 const groupKey = (type: string, name: string) => `${type}|${name}`;
@@ -126,19 +127,6 @@ export function buildPlan(zone: ZoneFile, allLive: LiveRecord[]): Plan {
 
   warnReplacements(plan, zone.zone);
   return plan;
-}
-
-/**
- * Wrap third-party text in one markdown code span that it cannot close:
- * the fence is one backtick longer than the longest run inside, padded
- * with a space when the value starts or ends with a backtick or is
- * empty (CommonMark strips one space from each side).
- */
-function codeSpan(value: string): string {
-  const longest = Math.max(0, ...(value.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = '`'.repeat(longest + 1);
-  const pad = value === '' || value.startsWith('`') || value.endsWith('`') ? ' ' : '';
-  return `${fence}${pad}${value}${pad}${fence}`;
 }
 
 /**

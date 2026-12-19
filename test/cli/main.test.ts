@@ -188,6 +188,13 @@ describe('zonekeeper plan', () => {
     expect((await call(['plan', '--exit-code'], { env: TOKENS, fetch: cf.fetch })).code).toBe(0);
   });
 
+  it('shows each managed change as live → declared, in full', async () => {
+    const zones = inSync();
+    zones[0]!.records[1]!.content = '192.0.2.9';
+    const { out } = await call(['plan', 'example.com'], { env: TOKENS, fetch: fakeCloudflare(zones).fetch });
+    expect(out).toMatch(/\n {2}- content: `192\.0\.2\.9` → `[^`]+`\n/);
+  });
+
   it('exits 0 on drift without --exit-code', async () => {
     const zones = inSync();
     zones[0]!.records[1]!.content = '192.0.2.9';

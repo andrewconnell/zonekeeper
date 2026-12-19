@@ -291,24 +291,24 @@ var require_scope = __commonJS({
           return;
         return vs.get(keyOrRef);
       }
-      scopeRefs(scopeName, values = this._values) {
-        return this._reduceValues(values, (name) => {
+      scopeRefs(scopeName, values2 = this._values) {
+        return this._reduceValues(values2, (name) => {
           if (name.scopePath === void 0)
             throw new Error(`CodeGen: name "${name}" has no value`);
           return (0, code_1._)`${scopeName}${name.scopePath}`;
         });
       }
-      scopeCode(values = this._values, usedValues, getCode) {
-        return this._reduceValues(values, (name) => {
+      scopeCode(values2 = this._values, usedValues, getCode) {
+        return this._reduceValues(values2, (name) => {
           if (name.value === void 0)
             throw new Error(`CodeGen: name "${name}" has no value`);
           return name.value.code;
         }, usedValues, getCode);
       }
-      _reduceValues(values, valueCode, usedValues = {}, getCode) {
+      _reduceValues(values2, valueCode, usedValues = {}, getCode) {
         let code = code_1.nil;
-        for (const prefix in values) {
-          const vs = values[prefix];
+        for (const prefix in values2) {
+          const vs = values2[prefix];
           if (!vs)
             continue;
           const nameSet = usedValues[prefix] = usedValues[prefix] || /* @__PURE__ */ new Map();
@@ -14588,8 +14588,7 @@ function changedFields(declared, live) {
   if (declared.ttl !== live.ttl) fields.push("ttl");
   if (declared.comment !== void 0 && declared.comment !== live.comment) fields.push("comment");
   if (declared.tags !== void 0 && declared.tags !== (live.tags ?? "[]")) fields.push("tags");
-  const dataTyped = declared.hasData || live.hasData;
-  if (!dataTyped && (declared.priority ?? null) !== (live.priority ?? null)) {
+  if (declared.type === "MX" && declared.priority !== live.priority) {
     fields.push("priority");
   }
   return fields;
@@ -14655,6 +14654,124 @@ async function applyPlan(plan, api, zone) {
     result.deleted += 1;
   }
   return result;
+}
+
+// src/engine/types.ts
+function hasDrift(plan) {
+  return [...plan.managed, ...plan.protected, ...plan.undeclared].some(
+    (item) => item.action !== "noop"
+  );
+}
+
+// src/engine/render.ts
+var ICON = {
+  create: "\u2795",
+  update: "\u270F\uFE0F",
+  delete: "\u2796",
+  noop: "\xB7"
+};
+function codeSpan(value) {
+  const longest = Math.max(0, ...(value.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  const pad = value === "" || value.startsWith("`") || value.endsWith("`") ? " " : "";
+  return `${fence}${pad}${value}${pad}${fence}`;
+}
+var HIDDEN = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+var TAIL = 20;
+function show(raw, max) {
+  const value = raw.replaceAll("\r", "\\r").replaceAll("\n", "\\n").replace(HIDDEN, (c) => `\\u${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
+  if (max === void 0 || value.length <= max) return codeSpan(value);
+  const head = Math.max(1, max - TAIL - 1);
+  return `${codeSpan(`${value.slice(0, head)}\u2026${value.slice(-TAIL)}`)} (${value.length} chars)`;
+}
+function dataText(data) {
+  return Object.keys(data).sort().map((key) => {
+    const value = data[key];
+    return `${key}=${JSON.stringify(value)}`;
+  }).join(" ");
+}
+var PROXIABLE2 = /* @__PURE__ */ new Set(["A", "AAAA", "CNAME"]);
+function values(record) {
+  const out = /* @__PURE__ */ new Map();
+  const data = record.data && Object.keys(record.data).length > 0 ? record.data : void 0;
+  out.set("content", data ? dataText(data) : String(record.content));
+  out.set("ttl", (record.ttl ?? 1) === 1 ? "auto" : String(record.ttl));
+  if (PROXIABLE2.has(record.type) || record.proxied !== void 0) out.set("proxied", String(record.proxied ?? false));
+  if (record.type === "MX") out.set("priority", String(record.priority));
+  const declared = "managed" in record;
+  const comment = record.comment?.trim() ?? "";
+  if (declared ? record.comment !== void 0 : comment !== "") out.set("comment", comment);
+  const tags = record.tags ?? [];
+  if (declared ? record.tags !== void 0 : tags.length > 0) out.set("tags", JSON.stringify([...tags].sort()));
+  return out;
+}
+function details(item, max) {
+  if (item.action === "update" && item.declared && item.live) {
+    const from = values(item.live);
+    const to = values(item.declared);
+    const cell = (value) => value === void 0 ? "_none_" : show(value, max);
+    return item.fields.map((field) => `  - ${field}: ${cell(from.get(field))} \u2192 ${cell(to.get(field))}`);
+  }
+  const record = item.action === "create" ? item.declared : item.live;
+  if (!record) return [];
+  return [...values(record)].map(([field, value]) => `  - ${field}: ${show(value, max)}`);
+}
+function line(item, willApply, max) {
+  const fields = item.fields?.length ? ` (${item.fields.join(", ")})` : "";
+  const reason = item.reason ? ` \u2014 ${item.reason}` : "";
+  const head = willApply ? `- ${ICON[item.action]} \`${item.action}\` **${item.key}**${fields}${reason}` : `- \u{1F512} **${item.key}** differs from the declaration (${item.action})${fields}${reason} \u2014 NOT APPLIED`;
+  return [head, ...details(item, max)].join("\n");
+}
+var changed = (items) => items.filter((item) => item.action !== "noop");
+function header(plan, zone) {
+  const parts = [`# DNS plan: ${zone}
+`];
+  if (plan.dnssec !== void 0) parts.push(`DNSSEC: ${plan.dnssec}
+`);
+  for (const warning of plan.warnings ?? []) parts.push(`> \u26A0\uFE0F ${warning}
+`);
+  return parts;
+}
+function owned(plan) {
+  const items = plan.cloudflareOwned ?? [];
+  if (items.length === 0) return [];
+  return [
+    "## Cloudflare-owned: information only\n",
+    "Cloudflare manages these records (Workers custom domains, for example). They are read-only, never counted as drift, and never written.\n",
+    items.map((item) => `- \u2139\uFE0F **${item.key}** \u2014 ${item.reason}`).join("\n"),
+    ""
+  ];
+}
+function renderMarkdown(plan, zone, options = {}) {
+  const max = options.maxValue;
+  if (!hasDrift(plan)) {
+    return [...header(plan, zone), "No changes: the live zone matches the zone file.\n", ...owned(plan)].join("\n");
+  }
+  const parts = header(plan, zone);
+  const managed = changed(plan.managed);
+  parts.push("## Managed: will be applied\n");
+  parts.push(managed.length ? managed.map((item) => line(item, true, max)).join("\n") : "_None._");
+  parts.push("");
+  const protectedItems = changed(plan.protected);
+  if (protectedItems.length) {
+    parts.push("## Protected: drift only, never written\n");
+    parts.push(
+      "These records are declared `managed: false`. Zonekeeper never writes them; change them by hand in Cloudflare.\n"
+    );
+    parts.push(protectedItems.map((item) => line(item, false, max)).join("\n"));
+    parts.push("");
+  }
+  const undeclared = changed(plan.undeclared);
+  if (undeclared.length) {
+    parts.push("## Undeclared: present in the zone, absent from the zone file\n");
+    parts.push(
+      "These are never deleted. Either add them to the zone file or remove them by hand.\n"
+    );
+    parts.push(undeclared.map((item) => line(item, false, max)).join("\n"));
+    parts.push("");
+  }
+  parts.push(...owned(plan));
+  return parts.join("\n");
 }
 
 // src/engine/diff.ts
@@ -14743,12 +14860,6 @@ function buildPlan(zone, allLive) {
   warnReplacements(plan, zone.zone);
   return plan;
 }
-function codeSpan(value) {
-  const longest = Math.max(0, ...(value.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = "`".repeat(longest + 1);
-  const pad = value === "" || value.startsWith("`") || value.endsWith("`") ? " " : "";
-  return `${fence}${pad}${value}${pad}${fence}`;
-}
 function warnReplacements(plan, zone) {
   const creates = /* @__PURE__ */ new Set();
   for (const item of plan.managed) {
@@ -14763,10 +14874,10 @@ function warnReplacements(plan, zone) {
   }
   for (const records of undeclared.values()) {
     const [first] = records;
-    const values = records.map((record) => codeSpan(record.content)).join(", ");
+    const values2 = records.map((record) => codeSpan(record.content)).join(", ");
     const many = records.length > 1;
     plan.warnings.push(
-      `${label(first.type, first.name, zone)}: a new value is created beside undeclared ${values}. Did you mean to replace ${many ? "them" : "it"}? Declare the old value${many ? "s" : ""} with \`managed: true\` and \`state: absent\`.`
+      `${label(first.type, first.name, zone)}: a new value is created beside undeclared ${values2}. Did you mean to replace ${many ? "them" : "it"}? Declare the old value${many ? "s" : ""} with \`managed: true\` and \`state: absent\`.`
     );
   }
 }
@@ -14799,79 +14910,6 @@ async function applyPlanned(zone, plan, api) {
     );
   }
   return result;
-}
-
-// src/engine/types.ts
-function hasDrift(plan) {
-  return [...plan.managed, ...plan.protected, ...plan.undeclared].some(
-    (item) => item.action !== "noop"
-  );
-}
-
-// src/engine/render.ts
-var ICON = {
-  create: "\u2795",
-  update: "\u270F\uFE0F",
-  delete: "\u2796",
-  noop: "\xB7"
-};
-function line(item, willApply) {
-  const fields = item.fields?.length ? ` (${item.fields.join(", ")})` : "";
-  const reason = item.reason ? ` \u2014 ${item.reason}` : "";
-  if (willApply) {
-    return `- ${ICON[item.action]} \`${item.action}\` **${item.key}**${fields}${reason}`;
-  }
-  return `- \u{1F512} **${item.key}** differs from the declaration (${item.action})${fields}${reason} \u2014 NOT APPLIED`;
-}
-var changed = (items) => items.filter((item) => item.action !== "noop");
-function header(plan, zone) {
-  const parts = [`# DNS plan: ${zone}
-`];
-  if (plan.dnssec !== void 0) parts.push(`DNSSEC: ${plan.dnssec}
-`);
-  for (const warning of plan.warnings ?? []) parts.push(`> \u26A0\uFE0F ${warning}
-`);
-  return parts;
-}
-function owned(plan) {
-  const items = plan.cloudflareOwned ?? [];
-  if (items.length === 0) return [];
-  return [
-    "## Cloudflare-owned: information only\n",
-    "Cloudflare manages these records (Workers custom domains, for example). They are read-only, never counted as drift, and never written.\n",
-    items.map((item) => `- \u2139\uFE0F **${item.key}** \u2014 ${item.reason}`).join("\n"),
-    ""
-  ];
-}
-function renderMarkdown(plan, zone) {
-  if (!hasDrift(plan)) {
-    return [...header(plan, zone), "No changes: the live zone matches the zone file.\n", ...owned(plan)].join("\n");
-  }
-  const parts = header(plan, zone);
-  const managed = changed(plan.managed);
-  parts.push("## Managed: will be applied\n");
-  parts.push(managed.length ? managed.map((item) => line(item, true)).join("\n") : "_None._");
-  parts.push("");
-  const protectedItems = changed(plan.protected);
-  if (protectedItems.length) {
-    parts.push("## Protected: drift only, never written\n");
-    parts.push(
-      "These records are declared `managed: false`. Zonekeeper never writes them; change them by hand in Cloudflare.\n"
-    );
-    parts.push(protectedItems.map((item) => line(item, false)).join("\n"));
-    parts.push("");
-  }
-  const undeclared = changed(plan.undeclared);
-  if (undeclared.length) {
-    parts.push("## Undeclared: present in the zone, absent from the zone file\n");
-    parts.push(
-      "These are never deleted. Either add them to the zone file or remove them by hand.\n"
-    );
-    parts.push(undeclared.map((item) => line(item, false)).join("\n"));
-    parts.push("");
-  }
-  parts.push(...owned(plan));
-  return parts.join("\n");
 }
 
 // src/engine/zones.ts
@@ -15112,6 +15150,30 @@ var BOT = "github-actions[bot]";
 var LIMIT = 65536;
 var TRUNCATED = "_Plan truncated: the full plan is in the job summary._\n";
 var FINGERPRINT = /<!-- zonekeeper:fingerprint=(zk\d+:[0-9a-f]{64}) -->\s*$/;
+var MAX_VALUE = 120;
+function escapeHtml(markdown) {
+  let out = "";
+  let i = 0;
+  while (i < markdown.length) {
+    const c = markdown[i];
+    if (c === "\\" && i + 1 < markdown.length && markdown[i + 1] !== "\n") {
+      out += c + (markdown[i + 1] === "<" ? "&lt;" : markdown[i + 1]);
+      i += 2;
+    } else if (c === "`") {
+      const run = /^`+/.exec(markdown.slice(i))[0];
+      const end = markdown.indexOf("\n", i);
+      const line2 = markdown.slice(i + run.length, end === -1 ? void 0 : end);
+      const close = new RegExp(`(?<!\`)${run}(?!\`)`).exec(line2);
+      const length = close ? run.length + close.index + run.length : run.length;
+      out += markdown.slice(i, i + length);
+      i += length;
+    } else {
+      out += c === "<" ? "&lt;" : c;
+      i += 1;
+    }
+  }
+  return out;
+}
 var changes = (n) => `**${n} managed change${n === 1 ? "" : "s"}**`;
 function renderComment(plans, fp, version, sha) {
   const n = managedCount(plans);
@@ -15124,7 +15186,9 @@ function renderComment(plans, fp, version, sha) {
 <sub>Fingerprint \`${fp}\` \xB7 zonekeeper ${version} \xB7 ${sha.slice(0, 7)}</sub>
 <!-- zonekeeper:fingerprint=${fp} -->
 `;
-  let section = Object.entries(plans).map(([zone, plan]) => renderMarkdown(plan, zone).replace(/^#/gm, "###")).join("\n").replaceAll("<", "&lt;");
+  let section = escapeHtml(
+    Object.entries(plans).map(([zone, plan]) => renderMarkdown(plan, zone, { maxValue: MAX_VALUE }).replace(/^#/gm, "###")).join("\n")
+  );
   if (head.length + section.length + footer.length > LIMIT) {
     const room = LIMIT - head.length - footer.length - TRUNCATED.length - 2;
     section = `${section.slice(0, section.lastIndexOf("\n", room))}
@@ -15160,7 +15224,7 @@ async function reportDrift(gh, plans) {
     const issue = find(zone);
     if (hasDrift(plan)) {
       const body = `${marker(zone)}
-${renderMarkdown(plan, zone)}`;
+${escapeHtml(renderMarkdown(plan, zone, { maxValue: MAX_VALUE }))}`;
       if (issue) {
         await gh.updateIssue(issue.number, body);
         report.updated.push(zone);

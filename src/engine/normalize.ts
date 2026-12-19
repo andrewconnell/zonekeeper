@@ -122,12 +122,11 @@ export function changedFields(declared: Canonical, live: Canonical): string[] {
   // Zonekeeper does not manage them. A live record without tags has none.
   if (declared.comment !== undefined && declared.comment !== live.comment) fields.push('comment');
   if (declared.tags !== undefined && declared.tags !== (live.tags ?? '[]')) fields.push('tags');
-  // Only compare top-level `priority` for records that carry no `data`. SRV and
-  // SVCB keep priority INSIDE data (already compared via payload), and Cloudflare
-  // mirrors it back out to a top-level field that toApiBody never sends — so
-  // comparing it here reports a difference no apply can ever resolve.
-  const dataTyped = declared.hasData || live.hasData;
-  if (!dataTyped && (declared.priority ?? null) !== (live.priority ?? null)) {
+  // Only MX has a top-level `priority` toApiBody sends. SRV and SVCB keep
+  // priority INSIDE data (already compared via payload), and Cloudflare
+  // mirrors it back out to a top-level field; on any other type it is never
+  // written. Comparing it there reports a difference no apply can resolve.
+  if (declared.type === 'MX' && declared.priority !== live.priority) {
     fields.push('priority');
   }
   return fields;

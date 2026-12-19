@@ -256,6 +256,11 @@ describe('buildPlan — Cloudflare-owned records', () => {
     ]);
   });
 
+  it('ignores a top-level priority on a type apply never sends it for', () => {
+    const plan = buildPlan(zoneWith([{ name: 'www', type: 'A', content: '192.0.2.1', proxied: true, priority: 10, managed: true }]), [liveA()]);
+    expect(plan.managed.map((item) => item.action)).toEqual(['noop']);
+  });
+
   it('starts with no warnings and no DNSSEC status', () => {
     const plan = buildPlan(zoneWith([declaredA()]), [liveA()]);
     expect(plan.warnings).toEqual([]);

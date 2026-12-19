@@ -1,6 +1,6 @@
 import { renderMarkdown } from '../engine/render.ts';
 import { hasDrift, type Plan } from '../engine/types.ts';
-import { BOT } from './comment.ts';
+import { BOT, escapeHtml, MAX_VALUE } from './comment.ts';
 import type { GitHub, Issue } from './github.ts';
 
 export interface DriftReport {
@@ -25,7 +25,7 @@ export async function reportDrift(gh: GitHub, plans: Record<string, Plan>): Prom
   for (const [zone, plan] of Object.entries(plans)) {
     const issue = find(zone);
     if (hasDrift(plan)) {
-      const body = `${marker(zone)}\n${renderMarkdown(plan, zone)}`;
+      const body = `${marker(zone)}\n${escapeHtml(renderMarkdown(plan, zone, { maxValue: MAX_VALUE }))}`;
       if (issue) {
         await gh.updateIssue(issue.number, body);
         report.updated.push(zone);

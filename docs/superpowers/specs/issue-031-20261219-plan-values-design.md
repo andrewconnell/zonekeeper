@@ -23,10 +23,10 @@ A reviewer approves a plan comment, and apply writes only that plan ([ADR 0011](
 
 - `renderMarkdown(plan, zone, options?)` in `src/engine/render.ts` takes `{ maxValue?: number }`. Each non-noop line gets indented sub-bullets, one per value.
 - Values are shown in code spans built by the backtick-safe `codeSpan` helper (moved from `diff.ts` to `render.ts` and shared). Line breaks in a value show as `\n`, so a value cannot break out of its bullet.
-- A `data` payload shows as sorted `key=value` pairs. TTL `1` shows as `auto`. A field one side does not have, such as a comment added by the zone file, shows as `_none_`.
+- A `data` payload shows as sorted `key=value` pairs with JSON values, and tags as a JSON array, so a value holding `=`, a space or a comma cannot pass for another. TTL `1` shows as `auto`. A top-level `priority` shows, and is compared, only on MX, the one type apply sends it for. Bidi controls and zero-width characters show as `\u` escapes. A field one side does not have, such as a comment added by the zone file, shows as `_none_`.
 - A value longer than `maxValue` keeps its start and end, joined by `…`, followed by its full length, for example `` `v=DKIM1; k=rsa; p=MIIBIjAN…IDAQAB` (410 chars) ``.
 - The plan comment and the drift issue pass `maxValue: 120`. The CLI and the job summary pass nothing.
-- The comment's existing `<` → `&lt;` escape stays. It covers the values too, so a value cannot open an HTML comment or forge the fingerprint marker, which must end the body.
+- The plan comment and the drift issue escape `<` as `&lt;` everywhere except inside code spans, found within one line as CommonMark finds them. A value shows as written, and no zone-file text can open an HTML comment or forge the fingerprint marker, which must end the body. A span the scanner misses is escaped, which can only look wrong, never hide anything.
 
 ## Approaches
 

@@ -201,15 +201,15 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
    gh api -X POST repos/$REPO/environments/npm-publish/deployment-branch-policies -f name=main -f type=branch
    ```
 
-1. Publish the first version of `@andrewconnell/zonekeeper` by hand, from the newest release tag, because npm adds a trusted publisher only to a package that exists. Then deprecate the unscoped name-hold.
+1. Publish the first version of `@andrewconnell/zonekeeper` by hand, because npm adds a trusted publisher only to a package that exists. Publish from an up-to-date `main` whose `src/` matches the newest release tag (`git diff --stat <tag> -- src schema` prints nothing). A release tag older than the rename still names the unscoped package. Then deprecate the unscoped name-hold.
 
    ```bash
-   git switch --detach "$(gh release view --json tagName -q .tagName)"
+   git switch main && git pull
+   git diff --stat "$(gh release view --json tagName -q .tagName)" -- src schema   # prints nothing
    npm ci
    npm login
    npm publish                      # builds through prepublishOnly; publishConfig sends it to next
    npm deprecate zonekeeper@0.0.1 "renamed to @andrewconnell/zonekeeper"
-   git switch main
    ```
 
 1. On npmjs.com, open the `@andrewconnell/zonekeeper` package settings and add a trusted publisher: GitHub Actions, organization or user `andrewconnell`, repository `zonekeeper`, workflow `release-please.yml`, environment `npm-publish`. Then, under **Publishing access**, select **Require two-factor authentication and disallow tokens**.

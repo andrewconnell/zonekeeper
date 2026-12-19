@@ -1,4 +1,4 @@
-import type { DnsApi, LiveRecord } from './types.ts';
+import type { DnsApi, LiveRecord, ZoneFile } from './types.ts';
 
 // The only module that talks to Cloudflare (test/engine/boundary.test.ts
 // holds the line), so a second provider stays possible later.
@@ -157,4 +157,10 @@ export class CloudflareDns implements DnsApi {
       method: 'DELETE',
     });
   }
+}
+
+/** A client for a zone file's zone: its id resolved (or its pin checked) first. */
+export async function connectZone(zone: ZoneFile, token: string, fetchImpl: typeof fetch = fetch): Promise<CloudflareDns> {
+  const id = await resolveZoneId(zone.zone, zone.zoneId, token, fetchImpl);
+  return new CloudflareDns(id, token, fetchImpl);
 }

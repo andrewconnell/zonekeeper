@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { parse as parseYaml } from 'yaml';
-import { CloudflareDns, resolveZoneId } from '../engine/cloudflare.ts';
+import { CloudflareDns, connectZone, resolveZoneId } from '../engine/cloudflare.ts';
 import { credentialEnv, readToken, type TokenMode } from '../engine/credentials.ts';
 import { formatDiagnostic, githubAnnotation, type Diagnostic } from '../engine/diagnostics.ts';
 import { fromCfDns, importLive } from '../engine/import.ts';
@@ -313,9 +313,8 @@ function tokensFor(zones: ZoneEntry[], mode: TokenMode, io: Io): string[] | unde
   return missing ? undefined : tokens;
 }
 
-async function connect(entry: ZoneEntry, token: string, io: Io): Promise<CloudflareDns> {
-  const id = await resolveZoneId(entry.zone.zone, entry.zone.zoneId, token, io.fetch);
-  return new CloudflareDns(id, token, io.fetch);
+function connect(entry: ZoneEntry, token: string, io: Io): Promise<CloudflareDns> {
+  return connectZone(entry.zone, token, io.fetch);
 }
 
 /**

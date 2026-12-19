@@ -71,6 +71,16 @@ describe('fingerprint', () => {
     expect(fingerprint(basePlans({ zone: 'example.net' }))).not.toBe(base);
   });
 
+  it('changes when the live value of a record it updates or deletes changes', () => {
+    // a dashboard edit between review and merge: same fields, same id, new value
+    const updates = (liveContent: string) =>
+      fingerprint({ 'example.com': buildPlan(zoneWith('example.com', [declared({ content: '192.0.2.2' })]), [live({ content: liveContent })]) });
+    expect(updates('192.0.2.3')).not.toBe(updates('192.0.2.1'));
+    const deletes = (liveContent: string) =>
+      fingerprint({ 'example.com': buildPlan(zoneWith('example.com', [declared({ state: 'absent' })]), [live({ content: liveContent })]) });
+    expect(deletes('192.0.2.3')).not.toBe(deletes('192.0.2.1'));
+  });
+
   it('does not depend on item or zone order', () => {
     const a = { ...basePlans(), ...basePlans({ zone: 'example.net' }) };
     const b = { ...basePlans({ zone: 'example.net' }), ...basePlans() };

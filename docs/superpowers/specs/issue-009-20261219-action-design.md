@@ -88,7 +88,7 @@ Order, per zone: what will be written (managed changes), then drift that will no
 
 ### Fingerprint
 
-- `zk1:` + SHA-256 hex of a canonical JSON array of the managed actions (not `noop`) across every zone: `{zone, action, key, fields, desired, liveId}`, where `fields` is sorted, `desired` is the canonical declared value (`canonicalDeclared`) for create and update and absent for delete, `liveId` is the live record id for update and delete and absent for create. The array is sorted by zone, then key, then action. Object keys are written in a fixed order.
+- `zk1:` + SHA-256 hex of a canonical JSON array of the managed actions (not `noop`) across every zone: `{zone, action, key, fields, desired, liveId, current}`, where `fields` is sorted, `desired` is the canonical declared value (`canonicalDeclared`) for create and update and absent for delete, `liveId` is the live record id for update and delete and absent for create, and `current` is the canonical live value (`canonicalLive`) for update and delete, so a dashboard edit to a record the plan writes changes the fingerprint. The array is sorted by zone, then key, then action. Object keys are written in a fixed order.
 - Protected, undeclared and Cloudflare-owned items are excluded, so a dashboard change to an unmanaged record does not block an unrelated apply.
 - `zk1` versions the canonical form: a future change to it bumps the prefix, and a mismatch on prefix reads "this plan was made by a different Zonekeeper version; open a new PR".
 - One module, `src/engine/fingerprint.ts`, used by the CLI and the Action.

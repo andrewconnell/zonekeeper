@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { canonicalDeclared } from './normalize.ts';
+import { canonicalDeclared, canonicalLive } from './normalize.ts';
 import type { Plan, PlanItem } from './types.ts';
 
 /** Bumped whenever the canonical form below changes. */
@@ -12,14 +12,25 @@ function sortedObject(value: object): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
-type Entry = [zone: string, action: string, key: string, fields: string[], desired: unknown, liveId: string | null];
+type Entry = [
+  zone: string,
+  action: string,
+  key: string,
+  fields: string[],
+  desired: unknown,
+  liveId: string | null,
+  current: unknown,
+];
 
 function entry(zone: string, item: PlanItem): Entry {
   // A create and an update always carry their declaration; an update and a
-  // delete always carry the live record they touch.
+  // delete always carry the live record they touch. Its current value is
+  // part of the hash, so a dashboard edit to a record the plan writes
+  // blocks the apply even when the same fields still differ.
   const desired = item.action === 'delete' ? null : sortedObject(canonicalDeclared(item.declared!, zone));
-  const liveId = item.action === 'create' ? null : item.live!.id;
-  return [zone, item.action, item.key, [...(item.fields ?? [])].sort(), desired, liveId];
+  const live = item.action === 'create' ? undefined : item.live!;
+  const current = live ? sortedObject(canonicalLive(live, zone)) : null;
+  return [zone, item.action, item.key, [...(item.fields ?? [])].sort(), desired, live?.id ?? null, current];
 }
 
 /**
@@ -31,8 +42,8 @@ const sortKey = ([zone, action, key, ...rest]: Entry): string => JSON.stringify(
 
 /**
  * A hash of exactly what an apply would write: the managed actions of
- * every zone, with their desired values and the live record ids they
- * touch. Protected, undeclared and Cloudflare-owned items are left out,
+ * every zone, with their desired values, and the id and current value of
+ * each live record they touch. Protected, undeclared and Cloudflare-owned items are left out,
  * so a dashboard change to a record Zonekeeper does not manage never
  * blocks an apply.
  */

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/andrewconnell/zonekeeper/compare/v0.8.0...v0.9.0) (2026-12-19)
+
+
+### Features
+
+* recognize MTA-STS and TLS-RPT records (PR [#36](https://github.com/andrewconnell/zonekeeper/issues/36)) ([5cb1dec](https://github.com/andrewconnell/zonekeeper/commit/5cb1dec9364ce2b6b31f2bf67b227474ed2a0764)), closes [#32](https://github.com/andrewconnell/zonekeeper/issues/32)
+* show the value of each change in the plan (PR [#34](https://github.com/andrewconnell/zonekeeper/issues/34)) ([987dead](https://github.com/andrewconnell/zonekeeper/commit/987deadf5fb5ff00a9f91078670dd5c65214d10e)), closes [#31](https://github.com/andrewconnell/zonekeeper/issues/31)
+
 ## [0.8.0](https://github.com/andrewconnell/zonekeeper/compare/v0.7.0...v0.8.0) (2026-12-19)
 
 

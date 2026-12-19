@@ -1,7 +1,7 @@
 import { applyPlan, type ApplyResult } from './apply.ts';
 import { buildPlan } from './diff.ts';
 import { canonicalDeclared, shortName } from './normalize.ts';
-import type { DnsApi, Plan, ZoneFile } from './types.ts';
+import type { DnsApi, LiveRecord, Plan, ZoneFile } from './types.ts';
 
 /** `_agents`, or any name under it: DNS-AID discovery records. */
 const isAgents = (name: string) => name === '_agents' || name.endsWith('._agents');
@@ -11,9 +11,12 @@ const isAgents = (name: string) => name === '_agents' || name.endsWith('._agents
  * is about to publish, DNS-AID `_agents` SVCB records without active
  * DNSSEC: scanners treat them as unvalidated. Enabling DNSSEC stays a
  * manual step.
+ *
+ * `live`, when given, is the zone's records already read (an apply's
+ * snapshot), so the plan describes exactly what was saved.
  */
-export async function planZone(zone: ZoneFile, api: DnsApi): Promise<Plan> {
-  const live = await api.listRecords();
+export async function planZone(zone: ZoneFile, api: DnsApi, live?: LiveRecord[]): Promise<Plan> {
+  live ??= await api.listRecords();
   const plan = buildPlan(zone, live);
   plan.dnssec = await api.dnssecStatus();
   const names = [
@@ -31,18 +34,16 @@ export async function planZone(zone: ZoneFile, api: DnsApi): Promise<Plan> {
 }
 
 /**
- * Plan, apply the managed bucket, then re-plan against the live zone.
+ * Apply exactly `plan`'s managed bucket, then re-plan against the live
+ * zone. The caller planned (and, in CI, compared the fingerprint) first,
+ * so what is written is what was checked, never a fresh plan.
  *
  * Any managed difference that survives the apply means a write the API
- * acknowledged did not take, so this throws rather than report success.
- * Protected and undeclared differences are expected to survive and are
- * not checked.
+ * acknowledged did not take, or the zone file changed after the plan, so
+ * this throws rather than report success. Protected and undeclared
+ * differences are expected to survive and are not checked.
  */
-export async function applyAndVerify(
-  zone: ZoneFile,
-  api: DnsApi,
-): Promise<{ plan: Plan; result: ApplyResult }> {
-  const plan = await planZone(zone, api);
+export async function applyPlanned(zone: ZoneFile, plan: Plan, api: DnsApi): Promise<ApplyResult> {
   const result = await applyPlan(plan, api, zone.zone);
 
   const after = buildPlan(zone, await api.listRecords());
@@ -53,5 +54,5 @@ export async function applyAndVerify(
         unresolved.map((item) => `  - ${item.action} ${item.key}`).join('\n'),
     );
   }
-  return { plan, result };
+  return result;
 }

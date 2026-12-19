@@ -14,6 +14,7 @@ Architecture decisions for Zonekeeper. Use the [template](0000-adr-template.md) 
 | [0002](0002-cloudflare-only-no-hosted-infrastructure.md) | Cloudflare only, with no hosted infrastructure | Accepted | one provider, one API module, no service, no GitHub App, consumer-owned workflow |
 | [0009](0009-promote-edits-the-yaml-token-stream.md) | Promote edits the zone file's YAML tokens in place | Accepted | `promote`, CST, layout preservation, comments, reviewable diff |
 | [0010](0010-import-covers-only-supported-record-types.md) | Import covers only the record types the zone file can describe | Accepted | `import`, skipped records, undeclared, PTR, TLSA, `dohpath` |
+| [0011](0011-apply-trusts-only-the-bot-posted-plan-fingerprint.md) | Apply trusts only the plan fingerprint the bot posted on the merged pull request | Accepted | reviewed-plan fingerprint, `zk1:`, plan comment, `github-actions[bot]`, GraphQL editor, `merge_commit_sha`, break-glass |
 
 ## Build & release
 
@@ -35,6 +36,7 @@ Architecture decisions for Zonekeeper. Use the [template](0000-adr-template.md) 
 | --- | --- | --- | --- |
 | [0007](0007-least-privilege-workflows-and-zizmor.md) | Workflows get least privilege per job, and zizmor gates every change | Accepted | `permissions`, `persist-credentials`, `env:` indirection, zizmor, App token scopes |
 | [0008](0008-workflow-dependencies-are-locked-in-actions-lock.md) | Workflow dependencies are locked in `actions.lock`, beside the SHA pins | Accepted | `actions.lock`, `gh actions-lock`, `--no-narrow`, `lock-local-deps`, SHA pins |
+| [0012](0012-edit-token-lives-in-a-main-only-environment.md) | The edit token lives in a main-only environment, and the Action bundle is committed | Accepted | `zonekeeper-apply`, environment branch policy, `ZONEKEEPER_*_EDIT`, repository-secret fallback, `dist/action/index.js`, esbuild, bundle check |
 
 ---
 

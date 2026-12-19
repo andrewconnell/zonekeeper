@@ -1,4 +1,4 @@
-import type { DnsApi, LiveRecord } from './types.ts';
+import type { DnsApi, LiveRecord, ZoneFile } from './types.ts';
 
 // The only module that talks to Cloudflare (test/engine/boundary.test.ts
 // holds the line), so a second provider stays possible later.
@@ -23,10 +23,19 @@ async function request<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<CloudflareEnvelope<T>> {
+  // A paste can leave a trailing line break: drop it. Anything else
+  // outside visible ASCII makes fetch throw an error that quotes the
+  // whole header, token included, so refuse first and never echo it.
+  const bearer = token.trim();
+  if (!/^[\x21-\x7e]+$/.test(bearer)) {
+    throw new Error(
+      'the Cloudflare API token is malformed: it holds a space, line break or other character a token cannot contain',
+    );
+  }
   const response = await fetchImpl(`${API_BASE}${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${bearer}`,
       'Content-Type': 'application/json',
     },
   });
@@ -157,4 +166,10 @@ export class CloudflareDns implements DnsApi {
       method: 'DELETE',
     });
   }
+}
+
+/** A client for a zone file's zone: its id resolved (or its pin checked) first. */
+export async function connectZone(zone: ZoneFile, token: string, fetchImpl: typeof fetch = fetch): Promise<CloudflareDns> {
+  const id = await resolveZoneId(zone.zone, zone.zoneId, token, fetchImpl);
+  return new CloudflareDns(id, token, fetchImpl);
 }

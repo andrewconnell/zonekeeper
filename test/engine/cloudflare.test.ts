@@ -176,3 +176,31 @@ describe('CloudflareDns.dnssecStatus', () => {
     await expect(api.dnssecStatus()).rejects.toThrow('Cloudflare API 500: 1000: boom');
   });
 });
+
+describe('CloudflareDns token', () => {
+  it('refuses a token a header cannot carry, without printing it', async () => {
+    const fetchImpl = vi.fn();
+    const api = new CloudflareDns(ZONE, 'sec ret\nvalue', fetchImpl as unknown as typeof fetch);
+
+    const error = (await api.listRecords().catch((e: unknown) => e)) as Error;
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe(
+      'the Cloudflare API token is malformed: it holds a space, line break or other character a token cannot contain',
+    );
+    expect(error.message).not.toContain('sec');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('accepts a token with a trailing line break, as a paste leaves it', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ success: true, errors: [], result: [], result_info: { page: 1, total_pages: 1 } }),
+    );
+    const api = new CloudflareDns(ZONE, 'tok\n', fetchImpl as unknown as typeof fetch);
+
+    await api.listRecords();
+
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+  });
+});

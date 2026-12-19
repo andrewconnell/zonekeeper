@@ -74,3 +74,17 @@ describe('resolveZoneId by name', () => {
     }
   });
 });
+
+describe('connectZone', () => {
+  it('resolves the zone and returns a client for it with the token', async () => {
+    const { connectZone } = await import('../../src/engine/cloudflare.ts');
+    const { fakeCloudflare } = await import('../helpers/fake-cloudflare.ts');
+    const cf = fakeCloudflare([{ id: ID, name: 'example.com', records: [] }]);
+    const api = await connectZone({ zone: 'example.com', credential: 'default', records: [] }, 'tok', cf.fetch);
+    expect(await api.listRecords()).toEqual([]);
+    expect(cf.calls.map((c) => [c.path, c.token])).toEqual([
+      ['/zones?name=example.com', 'tok'],
+      [`/zones/${ID}/dns_records?per_page=100&page=1`, 'tok'],
+    ]);
+  });
+});

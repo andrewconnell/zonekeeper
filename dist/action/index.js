@@ -14660,40 +14660,65 @@ async function applyPlan(plan, api, zone) {
 var POLICY = "_mta-sts";
 var HOST = "mta-sts";
 var HOST_TYPES = /* @__PURE__ */ new Set(["A", "AAAA", "CNAME"]);
+var VERSION = "v=STSv1";
 function below(name, label2) {
   if (name === label2) return "";
   return name.startsWith(`${label2}.`) ? name.slice(label2.length) : void 0;
 }
-function validPolicy(value) {
-  const fields = value.split(";").map((field) => field.trim());
-  return fields[0] === "v=STSv1" && fields.some((field) => /^id=[A-Za-z0-9]{1,32}$/.test(field));
+function txtText(content) {
+  const value = content.trim();
+  const parts = value.match(/"[^"]*"/g);
+  if (parts && parts.length > 1 && value.replace(/"[^"]*"/g, "").trim() === "") {
+    return parts.map((part) => part.slice(1, -1)).join("");
+  }
+  return unquote(value);
 }
+function validPolicy(value) {
+  const rest = value.slice(VERSION.length).replace(/[ \t]*;[ \t]*$/, "");
+  const [first, ...fields] = rest.split(/[ \t]*;[ \t]*/);
+  if (first !== "" || fields.length === 0) return false;
+  const valid = fields.every(
+    (field) => field.startsWith("id=") ? /^id=[A-Za-z0-9]{1,32}$/.test(field) : /^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}=[\x21-\x3a\x3c\x3e-\x7e]+$/.test(field)
+  );
+  return valid && fields.some((field) => field.startsWith("id="));
+}
+var push = (map, key, value) => map.set(key, [...map.get(key) ?? [], value]);
 function mtaStsWarnings(zone) {
-  const named = zone.records.filter((record) => record.state !== "absent").map((record) => ({ record, name: shortName(fqdn(record.name, zone.zone), zone.zone) }));
   const policies = /* @__PURE__ */ new Map();
   const hosts = /* @__PURE__ */ new Map();
-  for (const { record, name } of named) {
-    const policy = record.type === "TXT" ? below(name, POLICY) : void 0;
-    if (policy !== void 0) policies.set(policy, record);
-    const host = HOST_TYPES.has(record.type) ? below(name, HOST) : void 0;
-    if (host !== void 0) hosts.set(host, record);
+  const served = /* @__PURE__ */ new Set();
+  for (const record of zone.records.filter((r) => r.state !== "absent")) {
+    const name = shortName(fqdn(record.name, zone.zone), zone.zone);
+    const policy = record.type === "TXT" || record.type === "CNAME" ? below(name, POLICY) : void 0;
+    if (policy !== void 0) push(policies, policy, record);
+    const host = below(name, HOST);
+    if (host !== void 0 && HOST_TYPES.has(record.type)) push(hosts, host, record);
+    const wildcard = below(name, "*");
+    if (host !== void 0 && (HOST_TYPES.has(record.type) || record.type === "NS")) served.add(host);
+    if (wildcard !== void 0 && HOST_TYPES.has(record.type)) served.add(wildcard);
   }
   const warnings = [];
-  for (const [suffix, record] of policies) {
+  for (const [suffix, records] of policies) {
     const label2 = `${POLICY}${suffix}`;
-    if (!hosts.has(suffix)) {
+    if (!served.has(suffix)) {
       const domain = fqdn(suffix === "" ? "@" : suffix.slice(1), zone.zone);
       warnings.push(
-        `TXT ${label2} announces an MTA-STS policy, but no ${HOST}${suffix} host (A, AAAA or CNAME) is declared to serve https://${HOST}.${domain}/.well-known/mta-sts.txt`
+        `${records[0].type} ${label2} announces an MTA-STS policy, but no ${HOST}${suffix} host (A, AAAA or CNAME) is declared to serve https://${HOST}.${domain}/.well-known/mta-sts.txt`
       );
     }
-    if (!validPolicy(unquote(String(record.content)))) {
+    if (records.some((record) => record.type === "CNAME")) continue;
+    const candidates = records.map((record) => txtText(String(record.content))).filter((v) => v.startsWith(VERSION));
+    if (candidates.length > 1) {
       warnings.push(
-        `TXT ${label2}: expected "v=STSv1; id=<1 to 32 letters or digits>"; change the id with every policy change`
+        `TXT ${label2}: ${candidates.length} records start with "${VERSION}", so mail servers ignore them all; keep exactly one`
+      );
+    } else if (candidates.length === 0 || !validPolicy(candidates[0])) {
+      warnings.push(
+        `TXT ${label2}: expected "${VERSION}; id=<1 to 32 letters or digits>"; change the id with every policy change`
       );
     }
   }
-  for (const [suffix, record] of hosts) {
+  for (const [suffix, [record]] of hosts) {
     if (!policies.has(suffix)) {
       warnings.push(
         `${record.type} ${HOST}${suffix} serves an MTA-STS policy, but no TXT ${POLICY}${suffix} is declared to announce it`

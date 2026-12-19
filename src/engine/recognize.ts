@@ -36,7 +36,7 @@ export function protectedReason(record: LiveRecord, zone: string): string {
   if ((txt || record.type === 'CNAME') && name.endsWith('._domainkey')) {
     return 'DKIM key, usually rotated by the mail provider';
   }
-  if (txt && isUnder(name, '_mta-sts')) return 'MTA-STS: announces the mail TLS policy and its id';
+  if ((txt || record.type === 'CNAME') && isUnder(name, '_mta-sts')) return 'MTA-STS: announces the mail TLS policy and its id';
   if (['A', 'AAAA', 'CNAME'].includes(record.type) && isUnder(name, 'mta-sts')) {
     return 'MTA-STS: serves the mail TLS policy file';
   }

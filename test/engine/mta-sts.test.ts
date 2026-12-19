@@ -50,4 +50,41 @@ describe('mtaStsWarnings', () => {
     expect(mtaStsWarnings(zone(txt('_mta-sts', POLICY), { ...host, state: 'absent' }))).toHaveLength(1);
     expect(mtaStsWarnings(zone(txt('_mta-sts', POLICY, { managed: false, protected: 'mail' }), host))).toEqual([]);
   });
+
+  const FORMAT = 'TXT _mta-sts: expected "v=STSv1; id=<1 to 32 letters or digits>"; change the id with every policy change';
+
+  it('treats a delegated _mta-sts CNAME as the policy, without checking its value', () => {
+    const delegated: DeclaredRecord = { name: '_mta-sts', type: 'CNAME', content: '_mta-sts.provider.example.net', managed: true };
+    expect(mtaStsWarnings(zone(delegated, host))).toEqual([]);
+    expect(mtaStsWarnings(zone(delegated))).toHaveLength(1);
+  });
+
+  it('warns when more than one TXT at a name starts with v=STSv1, whatever the order', () => {
+    const two = 'TXT _mta-sts: 2 records start with "v=STSv1", so mail servers ignore them all; keep exactly one';
+    expect(mtaStsWarnings(zone(txt('_mta-sts', 'v=STSv1; id=old!'), txt('_mta-sts', POLICY), host))).toContain(two);
+    expect(mtaStsWarnings(zone(txt('_mta-sts', POLICY), txt('_mta-sts', 'v=STSv1; id=old!'), host))).toContain(two);
+    expect(mtaStsWarnings(zone(txt('_mta-sts', 'v=STSv1; id=a'), txt('_mta-sts', 'v=STSv1; id=b'), host))).toEqual([two]);
+  });
+
+  it('ignores other TXT at the name when one policy is there, and warns when none is', () => {
+    expect(mtaStsWarnings(zone(txt('_mta-sts', 'note'), txt('_mta-sts', POLICY), host))).toEqual([]);
+    expect(mtaStsWarnings(zone(txt('_mta-sts', 'note'), host))).toEqual([FORMAT]);
+  });
+
+  it('joins a TXT value split into several strings', () => {
+    expect(mtaStsWarnings(zone(txt('_mta-sts', '"v=STSv1;" "id=20261219"'), host))).toEqual([]);
+  });
+
+  it('counts a wildcard at the same level, or NS delegation, as the host', () => {
+    expect(mtaStsWarnings(zone(txt('_mta-sts', POLICY), { ...host, name: '*' }))).toEqual([]);
+    expect(mtaStsWarnings(zone(txt('_mta-sts', POLICY), { ...host, name: 'mta-sts', type: 'NS', content: 'ns1.example.net' }))).toEqual([]);
+    expect(mtaStsWarnings(zone(txt('_mta-sts.sub', POLICY), { ...host, name: '*' }))).toHaveLength(1);
+  });
+
+  it('follows the RFC 8461 grammar for the fields', () => {
+    for (const bad of ['v=STSv1;;id=abc', 'v=STSv1; id=abc; garbage', 'v=STSv1; id=abc; x=a b']) {
+      expect(mtaStsWarnings(zone(txt('_mta-sts', bad), host))).toEqual([FORMAT]);
+    }
+    expect(mtaStsWarnings(zone(txt('_mta-sts', 'v=STSv1; id=abc; ext_1=ok'), host))).toEqual([]);
+  });
 });

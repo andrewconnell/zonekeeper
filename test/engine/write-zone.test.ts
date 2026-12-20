@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ZoneFile } from '../../src/engine/types.ts';
 import { validateZone } from '../../src/engine/validate.ts';
-import { SCHEMA_COMMENT, writeZone } from '../../src/engine/write-zone.ts';
+import { schemaComment, writeZone } from '../../src/engine/write-zone.ts';
 import { parseZoneText } from '../../src/engine/zone-file.ts';
 
 const hostile: ZoneFile = {
@@ -23,13 +23,18 @@ const hostile: ZoneFile = {
 };
 
 describe('writeZone', () => {
-  const text = writeZone(hostile);
+  const text = writeZone(hostile, '0.9.0');
 
-  it('starts with the schema comment', () => {
-    expect(text.startsWith(`# ${SCHEMA_COMMENT}\n`)).toBe(true);
-    expect(SCHEMA_COMMENT).toBe(
-      'yaml-language-server: $schema=https://raw.githubusercontent.com/andrewconnell/zonekeeper/v1/schema/zone.schema.json',
+  it('starts with the schema comment for the release line that wrote it', () => {
+    expect(text.startsWith(`# ${schemaComment('0.9.0')}\n`)).toBe(true);
+    expect(schemaComment('0.9.0')).toBe(
+      'yaml-language-server: $schema=https://raw.githubusercontent.com/andrewconnell/zonekeeper/v0/schema/zone.schema.json',
     );
+  });
+
+  it('points the schema comment at the floating major tag of the version', () => {
+    expect(schemaComment('1.0.0')).toContain('/zonekeeper/v1/schema/');
+    expect(schemaComment('12.3.4-rc.1')).toContain('/zonekeeper/v12/schema/');
   });
 
   it('writes top-level keys in a fixed order', () => {
@@ -42,7 +47,7 @@ describe('writeZone', () => {
       ...hostile,
       records: [{ protected: 'x', managed: false, tags: ['a:b'], comment: 'c', ttl: 1, proxied: true, content: '192.0.2.1', type: 'A', name: 'www' }],
     };
-    const lines = writeZone(shuffled).split('\n');
+    const lines = writeZone(shuffled, '0.9.0').split('\n');
     const keys = lines.slice(lines.indexOf('records:') + 1).filter((l) => /^ {2}[- ] {1,2}\w/.test(l)).map((l) => l.trim().replace(/^- /, '').split(':')[0]);
     expect(keys).toEqual(['name', 'type', 'content', 'proxied', 'ttl', 'comment', 'tags', 'managed', 'protected']);
   });
@@ -55,7 +60,7 @@ describe('writeZone', () => {
 
   it('omits keys that are undefined', () => {
     const lean: ZoneFile = { zone: 'example.com', credential: 'default', records: [{ name: 'www', type: 'A', content: '192.0.2.1', comment: undefined, managed: true }] };
-    expect(writeZone(lean)).not.toMatch(/zoneId|checks|comment/);
+    expect(writeZone(lean, '0.9.0')).not.toMatch(/zoneId|checks|comment/);
   });
 
   it('reads back to exactly the same values, and validates', () => {

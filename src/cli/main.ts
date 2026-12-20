@@ -285,7 +285,7 @@ async function importZone(args: Args, io: Io): Promise<Imported> {
     return { code: 1, credential };
   }
 
-  const text = writeZone(result.zone);
+  const text = writeZone(result.zone, packageVersion());
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text, 'utf8');
   io.out(`✔ wrote ${records(result.zone.records.length)} to ${shownPath(io, file)}\n`);

@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/andrewconnell/zonekeeper/v1/schema/zone.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/andrewconnell/zonekeeper/v0/schema/zone.schema.json
 
 # Hand-edited after import.
 zone: example.com

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/andrewconnell/zonekeeper/compare/v0.9.0...v0.10.0) (2026-12-20)
+
+
+### Features
+
+* **action:** log the reviewed plan apply writes (PR [#44](https://github.com/andrewconnell/zonekeeper/issues/44)) ([96b74d5](https://github.com/andrewconnell/zonekeeper/commit/96b74d530e1c95ba24e41e55cd2d833ad8e31a7f)), closes [#43](https://github.com/andrewconnell/zonekeeper/issues/43)
+
+
+### Bug Fixes
+
+* link new zone files to a schema that exists (PR [#42](https://github.com/andrewconnell/zonekeeper/issues/42)) ([913901b](https://github.com/andrewconnell/zonekeeper/commit/913901bf7655fc9d316076ffde9d76525333c5a5)), closes [#40](https://github.com/andrewconnell/zonekeeper/issues/40)
+
 ## [0.9.0](https://github.com/andrewconnell/zonekeeper/compare/v0.8.0...v0.9.0) (2026-12-19)
 
 

@@ -15,6 +15,8 @@ const VERIFICATIONS: ReadonlyArray<{ prefix: string; service: string }> = [
   { prefix: 'docusign=', service: 'DocuSign' },
   { prefix: 'stripe-verification=', service: 'Stripe' },
   { prefix: 'zoom-domain-verification=', service: 'Zoom' },
+  { prefix: 'ahrefs-site-verification_', service: 'Ahrefs' },
+  { prefix: 'openai-domain-verification=', service: 'OpenAI' },
 ];
 
 /** `label` itself, or `label` for a subdomain: `_mta-sts` or `_mta-sts.sub`. */

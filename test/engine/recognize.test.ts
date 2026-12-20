@@ -30,6 +30,8 @@ describe('protectedReason', () => {
     ['TXT', '@', 'docusign=abc', 'DocuSign domain verification'],
     ['TXT', '@', 'stripe-verification=abc', 'Stripe domain verification'],
     ['TXT', '@', '"zoom-domain-verification=abc"', 'Zoom domain verification'],
+    ['TXT', '@', 'ahrefs-site-verification_abc123', 'Ahrefs domain verification'],
+    ['TXT', '@', 'openai-domain-verification=dv-abc', 'OpenAI domain verification'],
     ['TXT', '_github-challenge-example-org', 'abc123', 'GitHub domain verification'],
     ['TXT', '_mta-sts', 'v=STSv1; id=20261219', 'MTA-STS: announces the mail TLS policy and its id'],
     ['CNAME', 'mta-sts', 'policy.example.net', 'MTA-STS: serves the mail TLS policy file'],

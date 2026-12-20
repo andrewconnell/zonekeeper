@@ -240,9 +240,12 @@ describe('runAction: apply', () => {
   it('applies the reviewed plan when the fingerprints match', async () => {
     const gh = await reviewed(oneCreate);
     const cf = fakeCloudflare(oneCreate());
-    const { code, log, summary } = await act({ command: 'apply', env: onMain(), gh, cf });
+    const { code, log, summary, outputs } = await act({ command: 'apply', env: onMain(), gh, cf });
     expect(code).toBe(0);
     expect(writes(cf).map((c) => c.method)).toEqual(['POST']);
+    const applying = `applying the plan reviewed in #7 (${outputs.fingerprint})`;
+    expect(log).toContain(applying);
+    expect(log.indexOf(applying)).toBeLessThan(log.indexOf('✔ example.com'));
     expect(new Set(cf.calls.map((c) => c.token))).toEqual(new Set(['personal-edit', 'side-edit']));
     expect(log).toContain('✔ example.com: created 1, updated 0, deleted 0; post-apply verification clean');
     expect(summary).toContain('reviewed in #7');
@@ -317,6 +320,7 @@ describe('runAction: apply', () => {
     });
     expect(dispatched.code).toBe(0);
     expect(dispatched.log).toContain('::warning::allow-unreviewed: applying a plan no pull request reviewed');
+    expect(dispatched.log).toContain(`applying the plan reviewed in no pull request (allow-unreviewed) (${dispatched.outputs.fingerprint})`);
     expect(writes(cf)).toHaveLength(1);
 
     const pushed = await act({ command: 'apply', env: onMain({ 'INPUT_ALLOW-UNREVIEWED': 'true' }), cf: fakeCloudflare(oneCreate()) });
@@ -326,8 +330,10 @@ describe('runAction: apply', () => {
   it('reports a failed write by zone', async () => {
     const gh = await reviewed(oneCreate);
     const cf = fakeCloudflare(oneCreate(), { failWrites: true });
-    const { code, errors } = await act({ command: 'apply', env: onMain(), gh, cf });
+    const { code, errors, log } = await act({ command: 'apply', env: onMain(), gh, cf });
     expect(code).toBe(1);
+    // the log names what it was writing, even though the write failed
+    expect(log).toMatch(/applying the plan reviewed in #7 \(zk1:[0-9a-f]{64}\)/);
     expect(errors).toEqual(['example.com: Cloudflare API 500: 500: write refused']);
   });
 });

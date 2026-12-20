@@ -184,6 +184,8 @@ export async function runAction(rt: Runtime): Promise<number> {
       reviewedIn = `#${pr!.number}`;
     }
 
+    // before any write, so a failed apply still shows what it was writing
+    rt.log(`applying the plan reviewed in ${reviewedIn} (${fp})\n`);
     const lines: string[] = [];
     for (const { entry, api, plan } of planned) {
       zone = entry.zone.zone;

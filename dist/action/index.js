@@ -15584,6 +15584,8 @@ async function runAction(rt) {
       }
       reviewedIn = `#${pr.number}`;
     }
+    rt.log(`applying the plan reviewed in ${reviewedIn} (${fp})
+`);
     const lines = [];
     for (const { entry: entry2, api, plan } of planned) {
       zone = entry2.zone.zone;

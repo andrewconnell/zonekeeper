@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/andrewconnell/zonekeeper/v1/schema/zone.schema.json",
+  "$id": "https://raw.githubusercontent.com/andrewconnell/zonekeeper/main/schema/zone.schema.json",
   "title": "Zonekeeper zone file",
   "description": "Declarative state for one Cloudflare zone. Each record carries a managed flag: true means Zonekeeper applies it, false means Zonekeeper reports differences and never writes.",
   "type": "object",

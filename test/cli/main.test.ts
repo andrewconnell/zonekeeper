@@ -433,6 +433,8 @@ describe('zonekeeper import', () => {
     const text = readFileSync(join(cwd, 'zones', 'example.net.yaml'), 'utf8');
     expect(text).toContain('credential: default');
     expect(text).toContain(`zoneId: ${ID_NET}`);
+    // the schema link follows the release line that wrote the file
+    expect(text.split('\n')[0]).toBe(`# yaml-language-server: $schema=https://raw.githubusercontent.com/andrewconnell/zonekeeper/v${packageVersion().split('.')[0]}/schema/zone.schema.json`);
     expect(cf.calls.every((c) => c.method === 'GET' && c.token === 'default-read')).toBe(true);
 
     const plan = await call(['plan', 'example.net', '--exit-code'], { env: READ, fetch: cf.fetch, cwd });

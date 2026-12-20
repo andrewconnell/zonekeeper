@@ -16,7 +16,7 @@ Each release must reach npm as the CLI, with the same version as the Action, and
 ### Current State
 
 - release-please cuts `vX.Y.Z` tags and GitHub Releases (ADR [0003](0003-one-release-unit-with-v-tags.md)).
-- The package is `@andrewconnell/zonekeeper`, and `publishConfig.tag` is `next`. The unscoped `zonekeeper` `0.0.1` was an earlier name-hold, now deprecated.
+- The package is `@andrewconnell/zonekeeper`, and `publishConfig.tag` is `next`. The publish job passes it as `--tag`, because npm 11 ignores `publishConfig.tag` and publishes to `latest`. The unscoped `zonekeeper` `0.0.1` was an earlier name-hold, now deprecated.
 - The Action runs from the committed bundle at a tag (ADR [0012](0012-edit-token-lives-in-a-main-only-environment.md)).
 - Claude Code sessions cannot run `npm publish` or `npm dist-tag`.
 

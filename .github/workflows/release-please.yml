@@ -140,4 +140,12 @@ jobs:
             echo "${name}@${version} is already on npm"
             exit 0
           fi
-          npm publish --provenance
+          # npm 11 ignores publishConfig.tag and publishes to latest, so
+          # pass the dist-tag explicitly; verbose logging shows the
+          # trusted publishing token exchange when it fails
+          dist_tag="$(node -p 'require("./package.json").publishConfig.tag')"
+          if [ -z "${dist_tag}" ] || [ "${dist_tag}" = "undefined" ]; then
+            echo "::error::package.json has no publishConfig.tag"
+            exit 1
+          fi
+          npm publish --provenance --tag "${dist_tag}" --loglevel verbose

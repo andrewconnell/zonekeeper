@@ -91,7 +91,7 @@ ADR [0013](adrs/0013-releases-publish-to-npm-by-trusted-publishing.md) records t
 | `move-major-tag` | Points `v<major>` (`v0` until v1.0.0) at the release commit, so `uses: andrewconnell/zonekeeper@v0` follows the newest release. Docs and `init` pin a full SHA. | the release-please App token, `contents: write` |
 | `publish-npm` | Checks out the release commit, installs without a cache, and runs `npm publish --provenance` in the `npm-publish` environment. It fails when `package.json` and the tag disagree, and does nothing when the version is already on npm. | none stored: npm trusts the workflow through OIDC (`id-token: write` on this job only) |
 
-`publishConfig.tag` is `next`, so every release before v1.0.0 goes to the `next` dist-tag. npm points `latest` at a package's first version, so `latest` stays on the version published by hand until v1.0.0 moves it. The package is `@andrewconnell/zonekeeper`; its command is `zonekeeper`. The unscoped `zonekeeper` on npm is a deprecated `0.0.1` name-hold. The npm package leaves out `dist/action/`: GitHub runs the Action from the repository at its tag.
+`publishConfig.tag` is `next`, and the publish job passes it to npm as `--tag`, so every release before v1.0.0 goes to the `next` dist-tag. npm 11 ignores `publishConfig.tag` on its own and publishes to `latest`, so a publish without `--tag` moves `latest`. npm points `latest` at a package's first version, so `latest` stays on the version published by hand until v1.0.0 moves it. The package is `@andrewconnell/zonekeeper`; its command is `zonekeeper`. The unscoped `zonekeeper` on npm is a deprecated `0.0.1` name-hold. The npm package leaves out `dist/action/`: GitHub runs the Action from the repository at its tag.
 
 **The Marketplace** lists the Action from a GitHub Release. The listing name is `Zonekeeper DNS for Cloudflare`, from `name:` in `action.yml`. A person lists it once, by editing a release on GitHub and selecting **Publish this Action to the GitHub Marketplace**. Later releases update the listing.
 
@@ -208,11 +208,11 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
    git diff --stat "$(gh release view --json tagName -q .tagName)" -- src schema   # prints nothing
    npm ci
    npm login
-   npm publish                      # builds through prepublishOnly; publishConfig sends it to next
+   npm publish --tag next           # builds through prepublishOnly; npm 11 ignores publishConfig.tag
    npm deprecate zonekeeper@0.0.1 "renamed to @andrewconnell/zonekeeper"
    ```
 
-1. On npmjs.com, open the `@andrewconnell/zonekeeper` package settings and add a trusted publisher: GitHub Actions, organization or user `andrewconnell`, repository `zonekeeper`, workflow `release-please.yml`, environment `npm-publish`. Then, under **Publishing access**, select **Require two-factor authentication and disallow tokens**.
+1. On npmjs.com, open the `@andrewconnell/zonekeeper` package settings and add a trusted publisher: GitHub Actions, organization or user `andrewconnell`, repository `zonekeeper`, workflow `release-please.yml`, environment `npm-publish`. Under **Allowed actions**, tick **Allow npm publish** and leave **Allow npm dist-tag** unticked. Then, under **Publishing access**, select **Require two-factor authentication and disallow tokens**.
 
 1. Confirm the ruleset and the merge settings took effect.
 
@@ -229,7 +229,7 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 
 **release-please fails at the token step.** The job authenticates as a GitHub App, so a failure at `Create the release-please App token` means the App or its settings are wrong, and no release PR or tag gets made until it is fixed. The App needs **Contents** and **Pull requests** read and write, must be installed on this repo, and its client ID and private key live in `CI_RELEASE_PLEASE_APP_CLIENT_ID` and `CI_RELEASE_PLEASE_APP_PRIVATE_KEY`. The token step requests only those two scopes. Requesting a scope the App lacks fails token creation outright.
 
-**`publish-npm` fails with a 404 or "unable to authenticate".** npm has no trusted publisher for this workflow, or it names a different workflow file or environment. Fix it on npmjs.com (section 6), then re-run the failed job: it publishes the version the release tagged, and skips it when it is already on npm.
+**`publish-npm` fails with a 404 or "unable to authenticate".** npm has no trusted publisher for this workflow, it names a different repository, workflow file or environment, or its allowed actions leave out **Allow npm publish**. npm then uploads without credentials and reports a 404 for the package. The step logs verbosely, so the trusted publishing exchange shows in the log. Fix it on npmjs.com (section 6), then re-run the failed job: it publishes the version the release tagged, and skips it when it is already on npm.
 
 ## Reference
 

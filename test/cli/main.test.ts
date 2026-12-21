@@ -547,6 +547,13 @@ describe('zonekeeper import', () => {
       expect(readFileSync(join(cwd, 'zones', 'example.com.yaml'), 'utf8')).toContain('state: absent');
     });
 
+    it('points at plan, not promote, because the cf-dns choices are kept', async () => {
+      const { out } = await call(['import', 'example.com', '--from-cf-dns', join(CF_DNS, 'example.com.yaml')], { cwd: tmp() });
+      expect(out).toContain('kept every cf-dns choice: 4 managed, 2 protected\n');
+      expect(out).toContain('Next: run zonekeeper plan example.com; it should show no managed changes\n');
+      expect(out).not.toContain('promote');
+    });
+
     it('refuses a file for another zone', async () => {
       const cwd = tmp();
       const { code, err } = await call(['import', 'example.org', '--from-cf-dns', join(CF_DNS, 'example.com.yaml')], { cwd });

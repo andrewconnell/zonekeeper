@@ -304,7 +304,15 @@ async function importZone(args: Args, io: Io): Promise<Imported> {
     io.err(`zonekeeper: ${zone}: the zone breaks the rules above; fix the records in Cloudflare or in the file\n`);
     return { code: 1, file, credential };
   }
-  io.out(`Next: review each record's protected reason, then hand records over with zonekeeper promote ${zone}\n`);
+  if (typeof source === 'string') {
+    // a cf-dns file already says which records are managed: point at the
+    // plan that proves the conversion, not at promote
+    const managed = result.zone.records.filter((record) => record.managed).length;
+    io.out(`kept every cf-dns choice: ${managed} managed, ${result.zone.records.length - managed} protected\n`);
+    io.out(`Next: run zonekeeper plan ${zone}; it should show no managed changes\n`);
+  } else {
+    io.out(`Next: review each record's protected reason, then hand records over with zonekeeper promote ${zone}\n`);
+  }
   return { code: 0, file, credential };
 }
 

@@ -13,7 +13,8 @@
   "properties": {
     "zone": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "The zone name, lowercase, such as example.com. Must match the zone file name without its .yaml extension."
     },
     "zoneId": {
       "type": "string",
@@ -37,14 +38,16 @@
           ],
           "description": "present: at least one MX. none: only a null MX (0 .). Omitted: no MX check."
         }
-      }
+      },
+      "description": "Optional zone-wide checks that validation runs."
     },
     "records": {
       "type": "array",
       "minItems": 1,
       "items": {
         "$ref": "#/definitions/record"
-      }
+      },
+      "description": "The records Zonekeeper knows about in this zone. A live record not declared here is reported as undeclared and never deleted."
     }
   },
   "definitions": {
@@ -59,7 +62,8 @@
       "properties": {
         "name": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Lowercase. @ for the zone apex, otherwise the name relative to the zone, such as www."
         },
         "type": {
           "type": "string",
@@ -75,10 +79,12 @@
             "CAA",
             "NS",
             "DS"
-          ]
+          ],
+          "description": "The DNS record type."
         },
         "content": {
-          "type": "string"
+          "type": "string",
+          "description": "The value for A, AAAA, CNAME, TXT and NS records, and the mail server for MX. Required on those types and must not be empty. Set content or data, not both."
         },
         "data": {
           "type": "object",
@@ -87,28 +93,33 @@
             "type": [
               "string",
               "number"
-            ]
+            ],
+            "description": "A field of the record type's Cloudflare data, such as flags, tag and value for CAA."
           },
           "properties": {
             "params": {
-              "description": "SVCB and HTTPS only; see definitions/svcParams."
+              "description": "Valid only on SVCB and HTTPS records; see svcParams."
             }
-          }
+          },
+          "description": "The structured value for SRV, SVCB, HTTPS, CAA and DS records, required on those types and sent to Cloudflare as the record's data. Key order does not matter. Set content or data, not both."
         },
         "priority": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 65535
+          "maximum": 65535,
+          "description": "Used only on MX, where it is required: the mail server preference. SRV, SVCB and HTTPS records keep their priority inside data."
         },
         "proxied": {
           "type": "boolean",
-          "description": "Valid only on A, AAAA and CNAME. Defaults to false."
+          "description": "Valid only on A, AAAA and CNAME. Defaults to false.",
+          "default": false
         },
         "ttl": {
           "type": "integer",
           "minimum": 1,
           "maximum": 86400,
-          "description": "Seconds; 1 means auto. Defaults to 1."
+          "description": "Seconds; 1 means auto. Defaults to 1.",
+          "default": 1
         },
         "comment": {
           "type": "string",
@@ -123,18 +134,22 @@
           "description": "Cloudflare record tags, name:value. Managed only when declared: omitted leaves the live tags alone; an empty list manages them as empty."
         },
         "managed": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "true: Zonekeeper applies the record. false: the record is protected, and Zonekeeper reports differences and never writes it."
         },
         "protected": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Why the record is protected. Required, and not blank, when managed is false; not allowed when managed is true."
         },
         "state": {
           "type": "string",
           "enum": [
             "present",
             "absent"
-          ]
+          ],
+          "description": "absent asks apply to delete the live record; valid only on a managed record. Defaults to present.",
+          "default": "present"
         }
       },
       "allOf": [
@@ -311,10 +326,12 @@
                   },
                   "target": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "The target name, such as www.example.com."
                   },
                   "params": {
-                    "$ref": "#/definitions/svcParams"
+                    "$ref": "#/definitions/svcParams",
+                    "description": "ServiceMode SvcParams; see svcParams."
                   }
                 }
               }
@@ -332,7 +349,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "One declared DNS record."
     },
     "svcParams": {
       "type": "object",
@@ -358,12 +376,14 @@
           "description": "ALPN protocol IDs, in order of preference."
         },
         "no-default-alpn": {
-          "const": true
+          "const": true,
+          "description": "Takes no value: declare it as true."
         },
         "port": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 65535
+          "maximum": 65535,
+          "description": "The port clients connect to."
         },
         "ipv4hint": {
           "type": "array",

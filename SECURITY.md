@@ -12,6 +12,6 @@ Include what you found, the version or commit, steps to reproduce, and the impac
 
 ## Scope
 
-Zonekeeper runs in the user's own GitHub Actions and on the user's own machine, with the user's own Cloudflare tokens. Reports about the code in this repository are in scope: the engine, the CLI, the Action, the workflow `zonekeeper init` generates, and this repo's CI workflows. Of particular interest is anything that lets Zonekeeper write or delete a record not declared `managed: true`, apply something other than the reviewed plan, or expose the edit token to a pull request job. The Action's security model is documented with the Action (#9).
+Zonekeeper runs in the user's own GitHub Actions and on the user's own machine, with the user's own Cloudflare tokens. Reports about the code in this repository are in scope: the engine, the CLI, the Action, the workflow `zonekeeper init` generates, and this repo's CI workflows. Of particular interest is anything that lets Zonekeeper write or delete a record not declared `managed: true`, apply something other than the reviewed plan, or expose the edit token to a pull request job. The [security model](docs/security-model.md) describes what Zonekeeper promises and how the Action keeps those promises.
 
 Never include real tokens, Cloudflare zone or account ids, or real zone data in a report.

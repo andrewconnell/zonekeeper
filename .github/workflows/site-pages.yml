@@ -68,10 +68,14 @@ jobs:
         run: npm test
 
       # the only build that emits analytics: the cookieless sinks with a
-      # value in site/content/site.yml (docs/site.md, "Analytics")
+      # value (docs/site.md, "Analytics"). The Cloudflare token is a
+      # repository variable, not a file value: its 32 hex characters
+      # fail the no-zone-ids guard. Unset, it arrives empty and the page
+      # carries no beacon
       - name: 🏗️  Build
         env:
           SITE_ANALYTICS: 'on'
+          SITE_CF_BEACON_TOKEN: ${{ vars.SITE_CF_BEACON_TOKEN }}
         run: npm run build
 
       - name: 📦  Upload the Pages artifact

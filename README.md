@@ -8,25 +8,28 @@ Keep each zone as a YAML file in your repository. A pull request shows the exact
 
 ## Quick start
 
-You need a GitHub repository, a Cloudflare zone, the [GitHub CLI](https://cli.github.com/) and Node.js 22.18 or later. Nothing in these steps can change the zone.
+You need a GitHub repository where you are an admin, a Cloudflare zone, the [GitHub CLI](https://cli.github.com/) and Node.js 22.18 or later. Replace `example.com` with your zone in every step. Nothing in these steps can change the zone.
 
-1. In the Cloudflare dashboard, go to **My Profile** → **API Tokens** → **Create Token** → **Create Custom Token**, and create two tokens. Under **Zone Resources**, include only your zone.
+> [!IMPORTANT]
+> Zonekeeper applies only from `main`. If your default branch has another name, change `main` in the commands below and in the generated workflow.
+
+1. In the Cloudflare dashboard, go to **My Profile** → **API Tokens** → **Create Token** → **Create Custom Token**, and create two tokens. Under **Zone Resources**, choose **Include** → **Specific zone** → your zone. The edit token is first used when you merge a managed change, and storing it now keeps it out of your shell.
 
     | Token | Permission | Secret name |
     | --- | --- | --- |
     | Read | `Zone` → `DNS` → `Read` | `ZONEKEEPER_DEFAULT_READ` |
     | Edit | `Zone` → `DNS` → `Edit` | `ZONEKEEPER_DEFAULT_EDIT` |
 
-1. In the root of your repository, paste the read token when prompted, then run `init`:
+1. In the root of your repository, paste the read token at the prompt, then run `init`:
 
     ```bash
-    read -rs ZONEKEEPER_DEFAULT_READ && export ZONEKEEPER_DEFAULT_READ
+    printf 'Cloudflare read token: '; read -rs ZONEKEEPER_DEFAULT_READ; echo; export ZONEKEEPER_DEFAULT_READ
     npx @andrewconnell/zonekeeper init example.com
     ```
 
-    `init` writes `zones/example.com.yaml` with every live record protected, writes the workflow to `.github/workflows/zonekeeper.yml`, and prints the commands for the next step.
+    `init` writes `zones/example.com.yaml` with every live record protected and `credential: default`, writes the workflow to `.github/workflows/zonekeeper.yml`, and prints the commands of the next step. The zone file holds only what DNS already publishes, plus the zone ID, so it is safe in a public repository.
 
-1. Store the tokens as GitHub secrets. The edit token goes in a `zonekeeper-apply` environment that only `main` can use:
+1. Store the tokens as GitHub secrets. The edit token goes in a `zonekeeper-apply` environment that only `main` can use. Type `{owner}/{repo}` as shown: `gh` fills it in from your Git remote. Each `gh secret set` prompts for a value: paste the edit token first, then the read token.
 
     ```bash
     gh api -X PUT 'repos/{owner}/{repo}/environments/zonekeeper-apply' -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
@@ -45,9 +48,17 @@ You need a GitHub repository, a Cloudflare zone, the [GitHub CLI](https://cli.gi
     gh pr create --fill
     ```
 
-1. Wait for the **Plan** check. Its comment on the pull request reads **No managed changes**, because every record is protected. Merge the pull request.
+1. Wait for the **zonekeeper / Plan** check. Its comment on the pull request reads **No managed changes**, because every record is protected. Merge the pull request. The **Apply** job runs on `main` and writes nothing, because no record is managed yet.
 
-1. Hand records over when you are ready: `npx @andrewconnell/zonekeeper promote example.com` sets `managed: true` on every record still marked `imported, not yet reviewed`. Records Zonekeeper recognizes (MX, SPF, DMARC, DKIM, MTA-STS, TLS-RPT, domain verification, Domain Connect) keep a reason that says why they matter, and stay protected. Change a managed record in a pull request, read the plan comment, and merge to apply it.
+    No check, or no comment? Make sure GitHub Actions is enabled, `ZONEKEEPER_DEFAULT_READ` is a repository secret, and the pull request changes `zones/` or the workflow. The job summary says why a plan was skipped.
+
+1. Hand records over a few at a time:
+
+    ```bash
+    npx @andrewconnell/zonekeeper promote example.com --name www --type CNAME
+    ```
+
+    Omit `--name` and `--type` to promote every record whose `protected:` reason is still `imported, not yet reviewed`. Records Zonekeeper recognizes (MX, SPF, DMARC, DKIM, MTA-STS, TLS-RPT, domain verification, Domain Connect) keep a reason that says why they matter, and stay protected. A pull request that only promotes records plans as **No managed changes**, because the file still matches the zone. After that, change a managed record in a pull request, read the plan comment, and merge to apply it.
 
 Records the zone file cannot describe (such as PTR or TLSA) are left out of the zone file and listed by `init`. They stay untouched in Cloudflare and show as undeclared in every plan. To install the command instead of running it through `npx`: `npm install --global @andrewconnell/zonekeeper`.
 
@@ -78,7 +89,7 @@ One file per zone, named after the zone, in a `zones/` folder (or any folder you
 # zones/example.com.yaml
 zone: example.com                          # must match the file name
 zoneId: 0123456789abcdef0123456789abcdef   # optional pin
-credential: personal                       # ZONEKEEPER_PERSONAL_READ / _EDIT
+credential: default                        # ZONEKEEPER_DEFAULT_READ / _EDIT
 checks:
   mail: present                            # present | none; omit for no MX check
 records:
@@ -184,7 +195,7 @@ Every command takes `--zones <dir>` (default `zones`). Every command except `imp
 - [Zone file reference](docs/zone-file-reference.md): every key the zone file accepts, generated from the schema.
 - [Comparison](docs/comparison.md) with DNSControl, OctoDNS and the Terraform Cloudflare provider.
 - [Example zone file and workflow](examples/).
-- [Architecture decision records](docs/adrs/README.md) and the [founding design](docs/superpowers/specs/issue-1333-20261212-zonekeeper-design.md).
+- [Architecture decision records](docs/adrs/README.md) and the [design history](docs/superpowers/specs/issue-1333-20261212-zonekeeper-design.md).
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md).
 
 ## License

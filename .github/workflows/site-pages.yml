@@ -75,7 +75,7 @@ jobs:
       - name: 🏗️  Build
         env:
           SITE_ANALYTICS: 'on'
-          SITE_CF_BEACON_TOKEN: ${{ vars.SITE_CF_BEACON_TOKEN }}
+          CLOUDFLARE_WEB_ANALYTICS_TOKEN: ${{ vars.CLOUDFLARE_WEB_ANALYTICS_TOKEN }}
         run: npm run build
 
       - name: 📦  Upload the Pages artifact

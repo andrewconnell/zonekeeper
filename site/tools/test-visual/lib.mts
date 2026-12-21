@@ -14,11 +14,11 @@ export const ANALYTICS_TEST_PORT = 4319;
 
 /**
  * The env for the analytics build: the Pages deploy's SITE_ANALYTICS=on
- * and the real site.yml values. SITE_CF_BEACON_TOKEN is cleared, so a
+ * and the real site.yml values. CLOUDFLARE_WEB_ANALYTICS_TOKEN is cleared, so a
  * token in the caller's env cannot change what the spec sees.
  */
 export function analyticsTestEnv(): Record<string, string> {
-  return { SITE_VERSION: VISUAL_SITE_VERSION, SITE_ANALYTICS: "on", SITE_CF_BEACON_TOKEN: "", SITE_DIST: ANALYTICS_TEST_DIST };
+  return { SITE_VERSION: VISUAL_SITE_VERSION, SITE_ANALYTICS: "on", CLOUDFLARE_WEB_ANALYTICS_TOKEN: "", SITE_DIST: ANALYTICS_TEST_DIST };
 }
 
 export interface VisualOptions {

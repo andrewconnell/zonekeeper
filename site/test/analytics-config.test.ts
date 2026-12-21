@@ -29,10 +29,10 @@ describe("analyticsEnv", () => {
     expect(analyticsEnv({ SITE_ANALYTICS: " on\n" })).toEqual({ on: true });
   });
 
-  it("reads the Cloudflare token from SITE_CF_BEACON_TOKEN, empty meaning unset", () => {
-    expect(analyticsEnv({ SITE_ANALYTICS: "on", SITE_CF_BEACON_TOKEN: ` ${TOKEN}\n` })).toEqual(ON_CF);
+  it("reads the Cloudflare token from CLOUDFLARE_WEB_ANALYTICS_TOKEN, empty meaning unset", () => {
+    expect(analyticsEnv({ SITE_ANALYTICS: "on", CLOUDFLARE_WEB_ANALYTICS_TOKEN: ` ${TOKEN}\n` })).toEqual(ON_CF);
     // an unset repository variable arrives as an empty string
-    expect(analyticsEnv({ SITE_ANALYTICS: "on", SITE_CF_BEACON_TOKEN: "" })).toEqual(ON);
+    expect(analyticsEnv({ SITE_ANALYTICS: "on", CLOUDFLARE_WEB_ANALYTICS_TOKEN: "" })).toEqual(ON);
   });
 });
 
@@ -83,10 +83,10 @@ describe("the analytics block", () => {
     ["an unknown key", (c) => c.edit("content/site.yml", "  privacyNote:", "  gaId: G-1\n  privacyNote:"), undefined, /analytics has unknown key: gaId/],
     ["an Ahrefs key with a quote", (c) => c.edit("content/site.yml", /ahrefsKey: .*/, `ahrefsKey: 'abc"defgh'`), undefined, /analytics.ahrefsKey must be an Ahrefs data key/],
     ["a cloudflareBeaconToken key, now an env var", (c) => c.edit("content/site.yml", "  privacyNote:", '  cloudflareBeaconToken: ""\n  privacyNote:'), undefined, /analytics has unknown key: cloudflareBeaconToken/],
-    ["an uppercase token", () => {}, { on: true, cloudflareBeaconToken: TOKEN.toUpperCase() }, /SITE_CF_BEACON_TOKEN must be a Cloudflare Web Analytics token: 32 lowercase hex characters/],
-    ["a short token", () => {}, { on: true, cloudflareBeaconToken: "0123456789abcdef" }, /SITE_CF_BEACON_TOKEN must be/],
-    ["a token with markup", () => {}, { on: true, cloudflareBeaconToken: `0123456789abcdef0123456789abcd'>` }, /SITE_CF_BEACON_TOKEN must be/],
-    ["a token with no analytics block", (c) => c.edit("content/site.yml", /\nanalytics:\n(?: {2}.*\n|\n)*/, "\n"), ON_CF, /analytics is missing, but SITE_CF_BEACON_TOKEN is set/],
+    ["an uppercase token", () => {}, { on: true, cloudflareBeaconToken: TOKEN.toUpperCase() }, /CLOUDFLARE_WEB_ANALYTICS_TOKEN must be a Cloudflare Web Analytics token: 32 lowercase hex characters/],
+    ["a short token", () => {}, { on: true, cloudflareBeaconToken: "0123456789abcdef" }, /CLOUDFLARE_WEB_ANALYTICS_TOKEN must be/],
+    ["a token with markup", () => {}, { on: true, cloudflareBeaconToken: `0123456789abcdef0123456789abcd'>` }, /CLOUDFLARE_WEB_ANALYTICS_TOKEN must be/],
+    ["a token with no analytics block", (c) => c.edit("content/site.yml", /\nanalytics:\n(?: {2}.*\n|\n)*/, "\n"), ON_CF, /analytics is missing, but CLOUDFLARE_WEB_ANALYTICS_TOKEN is set/],
     ["a missing privacy note", (c) => c.edit("content/site.yml", /\n {2}privacyNote: >-\n(?: {4}.*\n)*/, "\n"), undefined, /analytics.privacyNote must be a non-empty string/],
   ];
   for (const [name, breakIt, env, message] of bad) {

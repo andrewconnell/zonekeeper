@@ -36,7 +36,7 @@ The build reads four environment variables:
 | --- | --- |
 | `SITE_VERSION` | replaces the version from `product.versionFrom`, such as `v0.0.0` for the visual tests |
 | `SITE_ANALYTICS` | `on` emits the analytics configured in `site.yml`; anything else emits none ([Analytics](#analytics)) |
-| `SITE_CF_BEACON_TOKEN` | the Cloudflare Web Analytics token, read only when `SITE_ANALYTICS` is `on`: 32 lowercase hex characters, or empty for no beacon. Anything else fails the build |
+| `CLOUDFLARE_WEB_ANALYTICS_TOKEN` | the Cloudflare Web Analytics token, read only when `SITE_ANALYTICS` is `on`: 32 lowercase hex characters, or empty for no beacon. Anything else fails the build |
 | `SITE_DIST` | builds into another folder than `dist/`; the analytics test build uses `.build/analytics-dist` |
 
 ## Edit the content
@@ -94,7 +94,7 @@ The product site in `site/` is its own npm package, built to `site/dist/` and se
 | Workflow | Runs on | Jobs |
 | --- | --- | --- |
 | `test-site.yml` | PRs and pushes to `main` that touch `site/`, the root `package.json` (a release changes the version the page shows) or the workflow, and by hand | `unit`: `npm ci`, `typecheck`, `test` and `build` in `site/` on Node 24. `visual`: builds, runs `build:analytics-test`, then `npm run test:visual:linux -- --no-build` in the official Playwright container. |
-| `site-pages.yml` | pushes to `main` that touch `site/`, the root `package.json` (a release changes the version the page shows) or the workflow, and by hand | `build`: the same unit gate, then builds with `SITE_ANALYTICS=on` and the `SITE_CF_BEACON_TOKEN` repository variable, and uploads `site/dist` as the Pages artifact. `deploy`: publishes it to the `github-pages` environment. `agent-checks`: calls `site-agent-checks.yml` against the live site. |
+| `site-pages.yml` | pushes to `main` that touch `site/`, the root `package.json` (a release changes the version the page shows) or the workflow, and by hand | `build`: the same unit gate, then builds with `SITE_ANALYTICS=on` and the `CLOUDFLARE_WEB_ANALYTICS_TOKEN` repository variable, and uploads `site/dist` as the Pages artifact. `deploy`: publishes it to the `github-pages` environment. `agent-checks`: calls `site-agent-checks.yml` against the live site. |
 | `site-agent-checks.yml` | Mondays 14:00 UTC, by hand (input `url`), and from `site-pages.yml` after each deploy | `readiness`: the IsItAgentReady scan. `afdocs`: the afdocs scan. Each writes its markdown report to the job summary and uploads its raw JSON as an artifact. |
 | `site-monitor.yml` | daily 13:17 UTC, and by hand | `check`: runs `site/tools/monitor.mts --issue` against the live site ([Site monitor](#site-monitor)). |
 
@@ -165,14 +165,14 @@ The deployed page measures visits with two cookieless sinks, and asks for no con
 | Sink | What it collects | How the page loads it | Value |
 | --- | --- | --- | --- |
 | Ahrefs Web Analytics | page views, referrers, country, browser and device, and the [events](#events) below | `<script src="https://analytics.ahrefs.com/analytics.js" data-key="…" async>` in the static HTML | `analytics.ahrefsKey` in `site/content/site.yml` |
-| Cloudflare Web Analytics | real-visitor page loads and Core Web Vitals (LCP, INP, CLS, TTFB) by page, country, browser and referrer | `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"…"}'>` in the static HTML. The `zonekeeper` CNAME is DNS-only, so Cloudflare injects nothing at the edge | the build env `SITE_CF_BEACON_TOKEN`, from the repository variable of the same name |
+| Cloudflare Web Analytics | real-visitor page loads and Core Web Vitals (LCP, INP, CLS, TTFB) by page, country, browser and referrer | `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"…"}'>` in the static HTML. The `zonekeeper` CNAME is DNS-only, so Cloudflare injects nothing at the edge | the build env `CLOUDFLARE_WEB_ANALYTICS_TOKEN`, from the repository variable of the same name |
 
 Ahrefs keys web analytics by registrable domain, so `ahrefsKey` is the same key as `andrewconnell.com`'s; Ahrefs reports tell the sites apart by hostname. Both values are public by design: they ship in the page.
 
 The Cloudflare token is a repository variable rather than a `site.yml` value because it is 32 hex characters, the shape `scripts/no-zone-ids.mts` rejects as a possible Cloudflare id in any tracked file. It is not a secret either: it ships in the page. With `SITE_ANALYTICS=on`, a malformed token fails the build, and a token with no `analytics` block fails it too, since the block holds the footer note. Set it once Cloudflare Web Analytics has the site:
 
 ```bash
-gh variable set SITE_CF_BEACON_TOKEN --repo andrewconnell/zonekeeper --body '<token>'
+gh variable set CLOUDFLARE_WEB_ANALYTICS_TOKEN --repo andrewconnell/zonekeeper --body '<token>'
 ```
 
 Delete the variable to drop the beacon. Either change takes effect at the next `site-pages.yml` run.
@@ -206,8 +206,8 @@ A copy sends its event only when the copy worked. One delegated listener catches
 
 1. In Ahrefs and in the Cloudflare dashboard, add the site and copy the Ahrefs data key and the Cloudflare beacon token.
 1. Set `analytics` in its `site.yml`: `ahrefsKey` and a `privacyNote` that names what is collected.
-1. Set its repository variable `SITE_CF_BEACON_TOKEN` to the Cloudflare token.
-1. In its Pages workflow's build step, set `SITE_ANALYTICS: 'on'` and `SITE_CF_BEACON_TOKEN: ${{ vars.SITE_CF_BEACON_TOKEN }}` under `env:`.
+1. Set its repository variable `CLOUDFLARE_WEB_ANALYTICS_TOKEN` to the Cloudflare token.
+1. In its Pages workflow's build step, set `SITE_ANALYTICS: 'on'` and `CLOUDFLARE_WEB_ANALYTICS_TOKEN: ${{ vars.CLOUDFLARE_WEB_ANALYTICS_TOKEN }}` under `env:`.
 1. Run `npm run test:visual` to confirm `e2e/analytics.spec.ts` passes with the new values.
 
 ## Copy the site to another project

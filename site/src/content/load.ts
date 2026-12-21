@@ -46,16 +46,16 @@ export interface AnalyticsEnv {
   /** SITE_ANALYTICS=on. Off, the page carries no analytics whatever site.yml says. */
   on: boolean;
   /**
-   * SITE_CF_BEACON_TOKEN, the Cloudflare Web Analytics token. From the
+   * CLOUDFLARE_WEB_ANALYTICS_TOKEN, the Cloudflare Web Analytics token. From the
    * env, never a file: it is 32 hex characters, which the no-zone-ids
    * guard rejects in any tracked file. Empty or unset means no beacon.
    */
   cloudflareBeaconToken?: string | undefined;
 }
 
-/** Reads SITE_ANALYTICS and SITE_CF_BEACON_TOKEN. Only the exact value "on" turns analytics on. */
+/** Reads SITE_ANALYTICS and CLOUDFLARE_WEB_ANALYTICS_TOKEN. Only the exact value "on" turns analytics on. */
 export function analyticsEnv(env: Record<string, string | undefined>): AnalyticsEnv {
-  const token = env.SITE_CF_BEACON_TOKEN?.trim();
+  const token = env.CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim();
   return { on: env.SITE_ANALYTICS?.trim() === "on", ...(token ? { cloudflareBeaconToken: token } : {}) };
 }
 
@@ -194,11 +194,11 @@ const ANALYTICS_KEYS = ["ahrefsKey", "privacyNote"] as const;
 function loadAnalytics(r: Reader, value: unknown, env: AnalyticsEnv | undefined): Analytics | undefined {
   const cloudflareBeaconToken = env?.on ? env.cloudflareBeaconToken : undefined;
   if (cloudflareBeaconToken !== undefined && !CF_BEACON_TOKEN.test(cloudflareBeaconToken)) {
-    throw new ContentError("SITE_CF_BEACON_TOKEN must be a Cloudflare Web Analytics token: 32 lowercase hex characters");
+    throw new ContentError("CLOUDFLARE_WEB_ANALYTICS_TOKEN must be a Cloudflare Web Analytics token: 32 lowercase hex characters");
   }
   if (value === undefined || value === null) {
     // the footer note lives in the block, and the page must never run analytics it does not name
-    if (cloudflareBeaconToken !== undefined) r.fail("analytics", "is missing, but SITE_CF_BEACON_TOKEN is set; add the block and its privacyNote");
+    if (cloudflareBeaconToken !== undefined) r.fail("analytics", "is missing, but CLOUDFLARE_WEB_ANALYTICS_TOKEN is set; add the block and its privacyNote");
     return undefined;
   }
   const o = r.obj(value, "analytics", ANALYTICS_KEYS);

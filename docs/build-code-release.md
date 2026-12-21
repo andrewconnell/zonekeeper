@@ -232,7 +232,7 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 1. Once Cloudflare Web Analytics has the product site, set its token as a repository variable; until then the page carries no beacon ([`site.md`](site.md#analytics)).
 
    ```bash
-   gh variable set SITE_CF_BEACON_TOKEN --repo andrewconnell/zonekeeper --body '<token>'
+   gh variable set CLOUDFLARE_WEB_ANALYTICS_TOKEN --repo andrewconnell/zonekeeper --body '<token>'
    ```
 
 1. Confirm the ruleset and the merge settings took effect.

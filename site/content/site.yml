@@ -117,7 +117,7 @@ footer:
 # Cookieless analytics, emitted only when the build runs with
 # SITE_ANALYTICS=on (the Pages deploy sets it) and only for the sinks
 # with a value. The Cloudflare Web Analytics token is not here: it comes
-# from the build env SITE_CF_BEACON_TOKEN (the repository variable of
+# from the build env CLOUDFLARE_WEB_ANALYTICS_TOKEN (the repository variable of
 # the same name), because its 32 hex characters fail the no-zone-ids
 # guard in any tracked file. Every other build, the tests and the visual baselines
 # carry none, and the footer note below appears only with them. See

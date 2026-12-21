@@ -2,8 +2,54 @@
 
 Cautious DNS-as-code for Cloudflare: a GitHub Action and CLI that cannot change a record you have not handed it.
 
-> [!NOTE]
-> Early pre-release. The engine is ported from the tool that runs a production mail domain's zone. Until v1.0.0, the CLI is published to npm's `next` dist-tag: run it as `npx @andrewconnell/zonekeeper@next`, which installs the `zonekeeper` command. Follow [#12](https://github.com/andrewconnell/zonekeeper/issues/12) for the road to v1.
+Keep each zone as a YAML file in your repository. A pull request shows the exact plan as a comment, and the merge applies only that reviewed plan. Zonekeeper starts with every record protected, never deletes a record you did not mark for deletion, and runs only in your own GitHub Actions and on your machine. It is for people who run DNS on Cloudflare and do not want a tool to touch the records that carry their mail until they say so.
+
+![A Zonekeeper plan comment on a pull request: three managed changes for example.com (an update, a create and a delete), one undeclared record that will not be touched, and the plan's fingerprint](docs/images/plan-comment.png)
+
+## Quick start
+
+You need a GitHub repository, a Cloudflare zone, the [GitHub CLI](https://cli.github.com/) and Node.js 22.18 or later. Nothing in these steps can change the zone.
+
+1. In the Cloudflare dashboard, go to **My Profile** → **API Tokens** → **Create Token** → **Create Custom Token**, and create two tokens. Under **Zone Resources**, include only your zone.
+
+    | Token | Permission | Secret name |
+    | --- | --- | --- |
+    | Read | `Zone` → `DNS` → `Read` | `ZONEKEEPER_DEFAULT_READ` |
+    | Edit | `Zone` → `DNS` → `Edit` | `ZONEKEEPER_DEFAULT_EDIT` |
+
+1. In the root of your repository, paste the read token when prompted, then run `init`:
+
+    ```bash
+    read -rs ZONEKEEPER_DEFAULT_READ && export ZONEKEEPER_DEFAULT_READ
+    npx @andrewconnell/zonekeeper init example.com
+    ```
+
+    `init` writes `zones/example.com.yaml` with every live record protected, writes the workflow to `.github/workflows/zonekeeper.yml`, and prints the commands for the next step.
+
+1. Store the tokens as GitHub secrets. The edit token goes in a `zonekeeper-apply` environment that only `main` can use:
+
+    ```bash
+    gh api -X PUT 'repos/{owner}/{repo}/environments/zonekeeper-apply' -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+    gh api -X POST 'repos/{owner}/{repo}/environments/zonekeeper-apply/deployment-branch-policies' -f name=main
+    gh secret set ZONEKEEPER_DEFAULT_EDIT --env zonekeeper-apply
+    gh secret set ZONEKEEPER_DEFAULT_READ
+    ```
+
+1. Commit both files on a branch and open a pull request:
+
+    ```bash
+    git switch -c zonekeeper
+    git add zones .github/workflows/zonekeeper.yml
+    git commit -m "Track example.com DNS with Zonekeeper"
+    git push -u origin zonekeeper
+    gh pr create --fill
+    ```
+
+1. Wait for the **Plan** check. Its comment on the pull request reads **No managed changes**, because every record is protected. Merge the pull request.
+
+1. Hand records over when you are ready: `npx @andrewconnell/zonekeeper promote example.com` sets `managed: true` on every record still marked `imported, not yet reviewed`. Records Zonekeeper recognizes (MX, SPF, DMARC, DKIM, MTA-STS, TLS-RPT, domain verification, Domain Connect) keep a reason that says why they matter, and stay protected. Change a managed record in a pull request, read the plan comment, and merge to apply it.
+
+Records the zone file cannot describe (such as PTR or TLSA) are left out of the zone file and listed by `init`. They stay untouched in Cloudflare and show as undeclared in every plan. To install the command instead of running it through `npx`: `npm install --global @andrewconnell/zonekeeper`.
 
 ## How it stays cautious
 
@@ -16,24 +62,13 @@ Every record in a zone is in exactly one state, and only one state is ever writt
 | Undeclared | live record with no declaration | Never. Reported, never deleted. |
 | Cloudflare-owned | live record the API marks read-only | Never. Listed once as information, never counted as drift. |
 
-Nothing is deleted by omission: removing a line from a zone file deletes nothing. A pull request shows the exact plan, and the merge applies only that reviewed plan.
+Nothing is deleted by omission: removing a line from a zone file deletes nothing, and a record the zone file never mentions is reported, not removed. A tool that treats its config as the whole zone deletes what the config leaves out. In a zone that carries mail, that turns a typo, a bad merge or a record another service added (a DKIM key, a domain verification) into lost mail or a broken integration. Zonekeeper deletes a record only when its declaration says `state: absent`, so every deletion is a line a reviewer reads in the pull request. See [Delete a record](docs/recipes.md#delete-a-record).
+
+A pull request shows the exact plan, and the merge applies only that reviewed plan: the apply checks the plan's fingerprint against the plan comment and writes nothing when they differ. See the [security model](docs/security-model.md).
 
 A declaration that targets a Cloudflare-owned record (a Workers custom domain, for example) is skipped with a warning, because Cloudflare would refuse the write.
 
 Each plan also shows the zone's DNSSEC status, read-only. When a zone publishes DNS-AID `_agents` SVCB records and DNSSEC is not active, the plan warns: scanners treat those records as unvalidated without it. Zonekeeper never changes DNSSEC or any other zone setting; enabling it stays a manual step in Cloudflare.
-
-## Getting started
-
-Start from a zone that already works. Nothing Zonekeeper does at this stage can change it.
-
-1. Create the read token (see [Credentials and tokens](#credentials-and-tokens)) and set it: `export ZONEKEEPER_DEFAULT_READ=...`.
-1. Run `zonekeeper init example.com` in the repository root. It writes `zones/example.com.yaml` with every record `managed: false` and a `protected` reason, writes [the workflow](#the-github-action) to `.github/workflows/zonekeeper.yml`, and prints the tokens and secrets to create. The first `plan` shows no changes. Records the zone file cannot describe yet (such as PTR or TLSA) are left out and listed. They stay untouched in Cloudflare and show as undeclared in every plan.
-1. Create the tokens and secrets that `init` prints. The edit token goes in the `zonekeeper-apply` environment (see [Where the edit token lives](#where-the-edit-token-lives)).
-1. Commit the zone file and the workflow in a pull request. The plan appears as a comment on it.
-1. Review the reasons. Records Zonekeeper recognizes (MX, SPF, DMARC, DKIM, MTA-STS, TLS-RPT, domain verification, Domain Connect) say why they matter; the rest read `imported, not yet reviewed`.
-1. Hand records over with `zonekeeper promote example.com`, which sets `managed: true` on every record still marked `imported, not yet reviewed`. Use `--name` and `--type` to hand over one record whatever its reason. Promote edits the file in place and keeps your comments.
-
-Coming from cf-dns? `zonekeeper import example.com --from-cf-dns infra/cf-dns/zone.yaml` converts the file offline, keeping every managed and protected choice.
 
 ## Zone files
 
@@ -91,7 +126,7 @@ records:
 | Job | Runs on | Token | Does |
 | --- | --- | --- | --- |
 | `plan` | `pull_request` that changes the zones folder or the workflow | read | Validates and plans every zone. Posts one comment on the pull request, and updates it on each push. The comment ends with the plan's fingerprint. |
-| `apply` | `push` to `main` that changes the zones folder or the workflow | edit | Applies the reviewed plan. See [Apply](#apply). |
+| `apply` | `push` to `main` that changes the zones folder or the workflow | edit | Applies the reviewed plan. See [When an apply stops](#when-an-apply-stops). |
 | `drift` | daily `schedule`, and `workflow_dispatch` | read | Plans read-only. Keeps one open issue, `Zonekeeper: drift in <zone>`, for each zone that differs from its file, and closes it when the zone is clean. |
 
 The Action's inputs:
@@ -105,29 +140,14 @@ The Action's inputs:
 
 A pull request from a fork or from Dependabot gets no secrets, so the `plan` job validates the zone files, writes the job summary and skips the plan. Zonekeeper never uses `pull_request_target`.
 
-### Apply
+### When an apply stops
 
-1. Refuse to run on any ref but `refs/heads/main`.
-1. Read every zone and save it as a snapshot. The workflow uploads the snapshots as the `zonekeeper-snapshots-<run id>-<attempt>` artifact, also when the apply fails.
-1. Plan every zone from its snapshot and compute the fingerprint of the managed changes.
-1. Stop with success when there is no managed change.
-1. Find the pull request that this push merged and read the fingerprint in its plan comment.
-1. Stop before any write when the fingerprints differ, or when there is no reviewed plan.
-1. Apply the managed changes: create, then update, then delete. Then plan again and fail if a managed change remains.
-
-The fingerprint covers only managed changes, so a change to a protected or undeclared record does not block an apply. When the fingerprints differ, the job summary shows the current plan:
+The `apply` job writes only the plan the merged pull request's comment showed, and stops before any write when the current plan has a different fingerprint. The job summary then shows the current plan:
 
 - A record changed in the Cloudflare dashboard: undo that change and re-run the job. The plan then matches the review.
-- Any other cause, such as another pull request that merged first: check the plan in the summary, then run the workflow by hand with `allow-unreviewed` set. The run log shows a warning for this break-glass path.
+- Any other cause, such as another pull request that merged first: check the plan in the summary, then run the workflow by hand on `main` with `allow-unreviewed` set. The run log shows a warning for this break-glass path.
 
-### Where the edit token lives
-
-The `apply` job declares `environment: zonekeeper-apply`. Store the `_EDIT` secrets in that environment and limit its deployment branches to `main`. A workflow edited on a pull request branch then cannot read the edit token, because GitHub gives environment secrets only to jobs on an allowed branch. `init` prints the `gh` commands.
-
-Store the `_READ` secrets as repository secrets: the `plan` job on a pull request needs them.
-
-> [!WARNING]
-> In a private repository, branch rules for environments need a paid GitHub plan. Without one, store the `_EDIT` secrets as repository secrets. The workflow still works, but anyone who can push a branch can read the edit token through an edited workflow.
+The [security model](docs/security-model.md) lists every check the apply makes, where the edit token lives, and why forks get no plan.
 
 ## Credentials and tokens
 
@@ -159,9 +179,13 @@ Every command takes `--zones <dir>` (default `zones`). Every command except `imp
 
 ## Learn more
 
-- [Founding design](docs/superpowers/specs/issue-1333-20261212-zonekeeper-design.md)
-- [Architecture decision records](docs/adrs/README.md)
-- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
+- [Recipes](docs/recipes.md): hand records over, delete a record, replace an apex TXT value, mail and DNS-AID records, a second zone or credential, and rollback from a snapshot.
+- [Security model](docs/security-model.md): which job holds which token, the fingerprint check, and the snapshot artifact.
+- [Zone file reference](docs/zone-file-reference.md): every key the zone file accepts, generated from the schema.
+- [Comparison](docs/comparison.md) with DNSControl, OctoDNS and the Terraform Cloudflare provider.
+- [Example zone file and workflow](examples/).
+- [Architecture decision records](docs/adrs/README.md) and the [founding design](docs/superpowers/specs/issue-1333-20261212-zonekeeper-design.md).
+- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md).
 
 ## License
 

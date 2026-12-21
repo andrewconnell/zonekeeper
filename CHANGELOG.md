@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/andrewconnell/zonekeeper/compare/v1.0.0...v1.0.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* say an undeclared record is left alone (PR [#53](https://github.com/andrewconnell/zonekeeper/issues/53)) ([e492dfd](https://github.com/andrewconnell/zonekeeper/commit/e492dfdbeac5aeeb5f90ef369bd9dbeb89be88fc)), closes [#12](https://github.com/andrewconnell/zonekeeper/issues/12)
+
 ## [1.0.0](https://github.com/andrewconnell/zonekeeper/compare/v0.11.0...v1.0.0) (2026-12-21)
 
 

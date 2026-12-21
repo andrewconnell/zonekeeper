@@ -108,7 +108,7 @@ test.describe("navigation", () => {
 
   test("the hidden agent links are not tab stops", async ({ page }) => {
     await openPage(page, "light");
-    const links = page.locator("[data-markdown-ignore] a");
+    const links = page.locator('[aria-hidden="true"][data-markdown-ignore] a');
     await expect(links).toHaveCount(2);
     for (const link of await links.all()) await expect(link).toHaveAttribute("tabindex", "-1");
   });

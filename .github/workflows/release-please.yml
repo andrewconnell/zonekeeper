@@ -86,8 +86,7 @@ jobs:
   # npm trusted publishing: npm trusts this workflow, in this environment,
   # through a short-lived OIDC token, so no npm token is stored anywhere,
   # and the package carries a provenance statement. publishConfig sends
-  # every release to the `next` dist-tag; `latest` moves by hand at v1.0.0
-  # (ADR 0013).
+  # every release to the `latest` dist-tag (ADR 0013).
   publish-npm:
     name: Publish to npm with provenance
     needs: release-please

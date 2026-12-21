@@ -17,8 +17,8 @@ flowchart TD
     D -->|"feat · fix · perf<br/>revert · !"| F["release-please opens or<br/>updates the release PR"]
     F --> G["You merge the release PR"]
     G --> H["release-please cuts the<br/>vX.Y.Z tag + GitHub Release"]
-    H --> I["move-major-tag points<br/>v0 / v1 at the release"]
-    H --> J["publish-npm publishes to the<br/>next dist-tag with provenance"]
+    H --> I["move-major-tag points<br/>v1 at the release"]
+    H --> J["publish-npm publishes to the<br/>latest dist-tag with provenance"]
 ```
 
 ## 1. Code
@@ -88,14 +88,14 @@ ADR [0013](adrs/0013-releases-publish-to-npm-by-trusted-publishing.md) records t
 
 | Job | What it does | Credential |
 | --- | --- | --- |
-| `move-major-tag` | Points `v<major>` (`v0` until v1.0.0) at the release commit, so `uses: andrewconnell/zonekeeper@v0` follows the newest release. Docs and `init` pin a full SHA. | the release-please App token, `contents: write` |
+| `move-major-tag` | Points `v<major>` at the release commit, so `uses: andrewconnell/zonekeeper@v1` follows the newest 1.x release. Docs and `init` pin a full SHA. | the release-please App token, `contents: write` |
 | `publish-npm` | Checks out the release commit, installs without a cache, and runs `npm publish --provenance` in the `npm-publish` environment. It fails when `package.json` and the tag disagree, and does nothing when the version is already on npm. | none stored: npm trusts the workflow through OIDC (`id-token: write` on this job only) |
 
-`publishConfig.tag` is `next`, and the publish job passes it to npm as `--tag`, so every release before v1.0.0 goes to the `next` dist-tag. npm 11 ignores `publishConfig.tag` on its own and publishes to `latest`, so a publish without `--tag` moves `latest`. npm points `latest` at a package's first version, so `latest` stays on the version published by hand until v1.0.0 moves it. The package is `@andrewconnell/zonekeeper`; its command is `zonekeeper`. The unscoped `zonekeeper` on npm is a deprecated `0.0.1` name-hold. The npm package leaves out `dist/action/`: GitHub runs the Action from the repository at its tag.
+`publishConfig.tag` is `latest`, and the publish job passes it to npm as `--tag`, because npm 11 ignores `publishConfig.tag` on its own. The publish job fails when `publishConfig.tag` is missing. The `next` dist-tag stays on the last 0.x release. The package is `@andrewconnell/zonekeeper`; its command is `zonekeeper`. The unscoped `zonekeeper` on npm is a deprecated `0.0.1` name-hold. The npm package leaves out `dist/action/`: GitHub runs the Action from the repository at its tag.
 
 **The Marketplace** lists the Action from a GitHub Release. The listing name is `Zonekeeper DNS for Cloudflare`, from `name:` in `action.yml`. A person lists it once, by editing a release on GitHub and selecting **Publish this Action to the GitHub Marketplace**. Later releases update the listing.
 
-**v1.0.0** is a person's step, after the dogfooding in [#12](https://github.com/andrewconnell/zonekeeper/issues/12): merge a `feat!:` change or set `release-as: 1.0.0`, then move npm `latest` by hand with `npm dist-tag add @andrewconnell/zonekeeper@1.0.0 latest`, and change `publishConfig.tag` to `latest`.
+**A forced version** comes from a `Release-As: X.Y.Z` footer in a squash commit's body. release-please opens the release PR at that version whatever the commit type. Use it only to force a version the commit types would not produce.
 
 `.claude/settings.json` denies `npm publish`, `npm unpublish`, `npm dist-tag` and `npm deprecate` to Claude Code sessions, so a person runs any of these by hand.
 

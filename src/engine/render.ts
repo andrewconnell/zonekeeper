@@ -105,6 +105,14 @@ function line(item: PlanItem, willApply: boolean, max: number | undefined): stri
   return [head, ...details(item, max)].join('\n');
 }
 
+/**
+ * An undeclared record has no declaration to differ from, and its plan
+ * action (delete) is one Zonekeeper never takes: say what it is instead.
+ */
+function undeclaredLine(item: PlanItem, max: number | undefined): string {
+  return [`- 🔒 **${item.key}** is live but not in the zone file — left as it is, never deleted`, ...details(item, max)].join('\n');
+}
+
 const changed = (items: PlanItem[]) => items.filter((item) => item.action !== 'noop');
 
 /** DNSSEC status, then warnings, under the title. */
@@ -156,7 +164,7 @@ export function renderMarkdown(plan: Plan, zone: string, options: RenderOptions 
     parts.push(
       'These are never deleted. Either add them to the zone file or remove them by hand.\n',
     );
-    parts.push(undeclared.map((item) => line(item, false, max)).join('\n'));
+    parts.push(undeclared.map((item) => undeclaredLine(item, max)).join('\n'));
     parts.push('');
   }
 

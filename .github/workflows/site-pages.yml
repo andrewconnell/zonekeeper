@@ -18,6 +18,9 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      # a release bumps the version in the root package.json, which the
+      # page shows, so a release redeploys the site
+      - 'package.json'
       - '.github/workflows/site-pages.yml'
   workflow_dispatch:
 

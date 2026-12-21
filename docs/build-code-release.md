@@ -72,7 +72,7 @@ Tests gate pull requests (ADR [0006](adrs/0006-tests-gate-prs.md)). Every PR and
 
 `version-advisor.yml` comments the predicted bump on every PR and fails when a change to versioned paths has a title that is not a Conventional Commit.
 
-The product site in `site/` has its own workflows, none of them required checks ([`site-ci.md`](site-ci.md)):
+The product site in `site/` has its own workflows, none of them required checks ([`site.md`](site.md#ci-deploy-and-scans)):
 
 | Workflow | Runs on | What it runs |
 | --- | --- | --- |

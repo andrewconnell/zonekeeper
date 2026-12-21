@@ -23,11 +23,15 @@ on:
     types: [opened, reopened, synchronize]
     paths:
       - 'site/**'
+      # the page shows the package version from the root package.json
+      - 'package.json'
       - '.github/workflows/test-site.yml'
   push:
     branches: [main]
     paths:
       - 'site/**'
+      # the page shows the package version from the root package.json
+      - 'package.json'
       - '.github/workflows/test-site.yml'
   workflow_dispatch:
     inputs:
@@ -103,8 +107,12 @@ jobs:
         run: npm ci
 
       # built natively; the container only runs the browser, so
-      # --no-build below skips a second build inside it
+      # --no-build below skips a second build inside it. SITE_VERSION
+      # pins the version the page shows, as tools/test-visual.mts does
+      # for its own builds, so a release never changes a baseline
       - name: 🏗️  Build
+        env:
+          SITE_VERSION: v0.0.0
         run: npm run build
 
       - name: 🧪  Run visual regression tests

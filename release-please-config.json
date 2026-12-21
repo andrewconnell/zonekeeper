@@ -12,7 +12,8 @@
       "exclude-paths": [
         ".claude",
         ".superpowers",
-        "docs"
+        "docs",
+        "site"
       ]
     }
   }

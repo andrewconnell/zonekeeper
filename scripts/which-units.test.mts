@@ -38,7 +38,7 @@ test('reads exactly one component, zonekeeper, at the root', () => {
 });
 
 test('loadUnits reads the exclude-paths from the config', () => {
-  assert.deepEqual([...units[0]!.excludePaths].sort(), ['.claude', '.superpowers', 'docs']);
+  assert.deepEqual([...units[0]!.excludePaths].sort(), ['.claude', '.superpowers', 'docs', 'site']);
 });
 
 test('isExcluded matches a directory prefix but not a partial name', () => {

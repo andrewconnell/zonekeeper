@@ -1,5 +1,6 @@
 // Visual and browser test runner. Builds dist/ once (with a pinned
-// version, so a release changes no screenshot), then runs the Playwright
+// version, so a release changes no screenshot) and the analytics build
+// e2e/analytics.spec.ts tests (.build/analytics-dist/), then runs the Playwright
 // suite natively (darwin) and/or in the official Playwright container
 // (linux), in parallel for --platform both.
 //
@@ -11,7 +12,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dockerRunArgs, parseArgs, playwrightImage, playwrightTestArgs, prefixer, VISUAL_SITE_VERSION, type VisualOptions } from "./test-visual/lib.mts";
+import { analyticsTestEnv, dockerRunArgs, parseArgs, playwrightImage, playwrightTestArgs, prefixer, VISUAL_SITE_VERSION, type VisualOptions } from "./test-visual/lib.mts";
 
 const siteRoot = join(import.meta.dirname, "..");
 
@@ -61,6 +62,8 @@ if (platforms.includes("linux")) {
 if (opts.build) {
   const build = spawnSync("npm", ["run", "build"], { cwd: siteRoot, stdio: "inherit", env: { ...process.env, SITE_VERSION: VISUAL_SITE_VERSION } });
   if (build.status !== 0) fail("npm run build failed");
+  const analytics = spawnSync("npm", ["run", "build"], { cwd: siteRoot, stdio: "inherit", env: { ...process.env, ...analyticsTestEnv() } });
+  if (analytics.status !== 0) fail("the analytics build failed");
 }
 
 const prefix = platforms.length > 1;

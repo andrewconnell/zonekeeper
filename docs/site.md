@@ -6,15 +6,16 @@ The one-page product site at `zonekeeper.andrewconnell.com` lives in [`site/`](.
 
 | Path | What it is |
 | --- | --- |
-| `site/content/site.yml` | Metadata, links, the hero, the agent prompt, the screenshot, the used-on list and the footer. Also the robots.txt content signal (`contentSignal`). |
+| `site/content/site.yml` | Metadata, links, the hero, the agent prompt, the screenshot, the used-on list and the footer. Also the robots.txt content signal (`contentSignal`) and the `analytics` block ([Analytics](#analytics)). |
 | `site/content/sections/*.md` | The prose sections: `how-it-works.md`, `features.md`, `quick-start.md`. A missing file drops its section and its header link. |
 | `site/content/llms.txt` | The agent runbook, served at `/llms.txt`. |
 | `site/content/images/` | Images the content names as `images/<file>`, copied to `dist/images/`. |
 | `site/public/` | Files served as they are: `favicon.svg` and `social.png`. |
 | `site/src/content/` | The typed content loader (`load.ts`), the section parser and the `SiteContent` types. |
 | `site/src/components/` | One React component per section. No product text lives here. |
-| `site/src/generate/` | The head tags, JSON-LD, `index.md`, `robots.txt` and `sitemap.xml` generators. |
-| `site/tools/` | Node tooling: `prerender.mts`, `serve.mts`, `social-image.mts`, `test-visual.mts`. |
+| `site/src/generate/` | The head tags (the analytics tags among them), JSON-LD, `index.md`, `robots.txt` and `sitemap.xml` generators. |
+| `site/src/lib/` | Browser code: the theme, copying, and the analytics event dispatcher (`analytics.ts`). |
+| `site/tools/` | Node tooling: `prerender.mts`, `serve.mts`, `social-image.mts`, `test-visual.mts`, `build-analytics-test.mts`, and `monitor.mts`, the live-site monitor. |
 | `site/test/` | Vitest tests. `facts.test.ts` checks the site's claims against this repository. |
 | `site/e2e/` | Playwright specs and the visual baselines. |
 | `site/scripts/` | The agent-readiness and agent-docs scans the scheduled workflow runs. |
@@ -28,6 +29,14 @@ The one-page product site at `zonekeeper.andrewconnell.com` lives in [`site/`](.
 1. `node tools/prerender.mts` renders the app into `dist/index.html`, adds the head tags (canonical, Open Graph, Twitter card, the agent directive comment, the markdown and `llms.txt` links, JSON-LD) and the hidden agent links at the top of `<body>`, and writes `index.md`, `llms.txt`, `robots.txt` and `sitemap.xml`.
 
 `index.md` is generated from the same content as the page, so the two cannot drift. The header version comes from the root `package.json` (`product.versionFrom` in `site.yml`); set `SITE_VERSION` to override it.
+
+The build reads three environment variables:
+
+| Variable | Effect |
+| --- | --- |
+| `SITE_VERSION` | replaces the version from `product.versionFrom`, such as `v0.0.0` for the visual tests |
+| `SITE_ANALYTICS` | `on` emits the analytics configured in `site.yml`; anything else emits none ([Analytics](#analytics)) |
+| `SITE_DIST` | builds into another folder than `dist/`; the analytics test build uses `.build/analytics-dist` |
 
 ## Edit the content
 
@@ -59,13 +68,15 @@ npm run test:coverage
 
 `npm run test:visual` builds `dist/` with the version pinned to `v0.0.0` (so a release changes no screenshot), then runs the Playwright suite twice in parallel: natively on macOS and in the official `mcr.microsoft.com/playwright:v<version>-noble` container with Docker. The suite covers full-page screenshots on desktop (1280 × 720) and mobile (375 × 812) in both themes, the theme toggle and its stored pick, the pre-paint theme script, copy buttons, the agent tabs, anchor links, the skip link, focus outlines, horizontal overflow, the no-JavaScript page, hydration errors, the agent files, and an axe accessibility scan with no violations allowed.
 
+The runner also builds the page with analytics on (`npm run build:analytics-test`: `SITE_ANALYTICS=on` and the real `site.yml` values) into `.build/analytics-dist/`, which Playwright serves on a second port for `e2e/analytics.spec.ts` alone. That spec blocks every outside request and replaces Ahrefs' `analytics.js` with a stub that records events. It checks that the tags and the footer note are there, that a visit sets no cookie and no `localStorage` or `sessionStorage` key except the page's own `theme`, and that copying, the theme toggle and an outbound click send their Ahrefs events. No screenshot is taken from that build, so analytics never change a baseline.
+
 | Script | Runs |
 | --- | --- |
 | `test:visual` | darwin and linux |
 | `test:visual:darwin`, `test:visual:linux` | one platform |
 | `test:visual:update`, `test:visual:darwin:update`, `test:visual:linux:update` | the same, rewriting the baselines |
 
-The runner accepts `--no-build` and passes any other argument to `playwright test`, such as `-g "theme"` or `--update-snapshots=all`. Baselines live in `site/e2e/*.spec.ts-snapshots/` with a `-darwin` or `-linux` suffix; reports and results go to `site/.build/playwright/<platform>/`. A `--no-build` run must test a `dist/` built with `SITE_VERSION=v0.0.0`, or the header check fails.
+The runner accepts `--no-build` and passes any other argument to `playwright test`, such as `-g "theme"` or `--update-snapshots=all`. Baselines live in `site/e2e/*.spec.ts-snapshots/` with a `-darwin` or `-linux` suffix; reports and results go to `site/.build/playwright/<platform>/`. A `--no-build` run must test a `dist/` built with `SITE_VERSION=v0.0.0`, or the header check fails, and needs `npm run build:analytics-test` run first, or the second server does not start.
 
 To refresh the baselines after an intended visual change:
 
@@ -75,15 +86,16 @@ To refresh the baselines after an intended visual change:
 
 ## CI, deploy and scans
 
-The product site in `site/` is its own npm package, built to `site/dist/` and served from GitHub Pages at `https://zonekeeper.andrewconnell.com/`. Three workflows test it, deploy it and scan it. None of them is a required check, and none of them cuts a release: `release-please-config.json` excludes `site`.
+The product site in `site/` is its own npm package, built to `site/dist/` and served from GitHub Pages at `https://zonekeeper.andrewconnell.com/`. Four workflows test it, deploy it, scan it and watch it. None of them is a required check, and none of them cuts a release: `release-please-config.json` excludes `site`.
 
 ### Workflows
 
 | Workflow | Runs on | Jobs |
 | --- | --- | --- |
-| `test-site.yml` | PRs and pushes to `main` that touch `site/`, the root `package.json` (a release changes the version the page shows) or the workflow, and by hand | `unit`: `npm ci`, `typecheck`, `test` and `build` in `site/` on Node 24. `visual`: builds, then `npm run test:visual:linux -- --no-build` in the official Playwright container. |
-| `site-pages.yml` | pushes to `main` that touch `site/`, the root `package.json` (a release changes the version the page shows) or the workflow, and by hand | `build`: the same unit gate, then uploads `site/dist` as the Pages artifact. `deploy`: publishes it to the `github-pages` environment. `agent-checks`: calls `site-agent-checks.yml` against the live site. |
+| `test-site.yml` | PRs and pushes to `main` that touch `site/`, the root `package.json` (a release changes the version the page shows) or the workflow, and by hand | `unit`: `npm ci`, `typecheck`, `test` and `build` in `site/` on Node 24. `visual`: builds, runs `build:analytics-test`, then `npm run test:visual:linux -- --no-build` in the official Playwright container. |
+| `site-pages.yml` | pushes to `main` that touch `site/`, the root `package.json` (a release changes the version the page shows) or the workflow, and by hand | `build`: the same unit gate, then builds with `SITE_ANALYTICS=on`, and uploads `site/dist` as the Pages artifact. `deploy`: publishes it to the `github-pages` environment. `agent-checks`: calls `site-agent-checks.yml` against the live site. |
 | `site-agent-checks.yml` | Mondays 14:00 UTC, by hand (input `url`), and from `site-pages.yml` after each deploy | `readiness`: the IsItAgentReady scan. `afdocs`: the afdocs scan. Each writes its markdown report to the job summary and uploads its raw JSON as an artifact. |
+| `site-monitor.yml` | daily 13:17 UTC, and by hand | `check`: runs `site/tools/monitor.mts --issue` against the live site ([Site monitor](#site-monitor)). |
 
 `test-site.yml` is path-filtered, so it is not a required check: a required check that never reports leaves every PR that does not touch `site/` pending. `site-pages.yml` runs the unit gate again before it deploys, so an untested site never reaches Pages.
 
@@ -128,10 +140,74 @@ A failing check is a finding in the report, not a failed run. A scan fails only 
 
 The report and page-list tests are `site/scripts/**/*.test.mts` on `node --test`. The root `npm run test:scripts` runs them, and `npm run typecheck:scripts` type-checks them, so `test-scripts.yml` covers them on every PR. Upgrading afdocs is a deliberate change: `agent-docs/report.jq` reads its JSON shape.
 
+### Site monitor
+
+GitHub Pages issues and renews the custom domain's TLS certificate itself, and a renewal can fail silently, for example if the CNAME is ever proxied through Cloudflare. `site-monitor.yml` runs `site/tools/monitor.mts` once a day. It checks that:
+
+- `/`, `llms.txt`, `index.md`, `robots.txt` and `sitemap.xml` each answer 200 directly, not through a redirect
+- `http://` answers with a redirect to the same host on `https://`
+- the certificate is trusted and expires more than 14 days out
+
+Each check gets three attempts, 10 seconds apart. The report goes to the job summary. A failure fails the run and opens an issue titled "Product site check failed", labeled `type:bug`, or comments on the open one; the next passing run closes it with a comment. The job alone gets `issues: write`, and the workflow keeps `contents: read`.
+
+The script needs Node 24 and nothing else, so it runs straight from the checkout. Its logic is in `site/tools/monitor/lib.mts`, tested by `site/test/monitor.test.ts` under `npm test`. Run it by hand, without touching the issue:
+
+```bash
+node site/tools/monitor.mts                     # the live site
+node site/tools/monitor.mts https://example.com/
+```
+
+## Analytics
+
+The deployed page measures visits with two cookieless sinks, and asks for no consent: neither stores anything on the visitor's device. A tool that sets cookies, such as Microsoft Clarity or Google Analytics 4, would need a consent banner, so neither runs here.
+
+| Sink | What it collects | How the page loads it | Value in `site/content/site.yml` |
+| --- | --- | --- | --- |
+| Ahrefs Web Analytics | page views, referrers, country, browser and device, and the [events](#events) below | `<script src="https://analytics.ahrefs.com/analytics.js" data-key="…" async>` in the static HTML | `analytics.ahrefsKey` |
+| Cloudflare Web Analytics | real-visitor page loads and Core Web Vitals (LCP, INP, CLS, TTFB) by page, country, browser and referrer | `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"…"}'>` in the static HTML. The `zonekeeper` CNAME is DNS-only, so Cloudflare injects nothing at the edge | `analytics.cloudflareBeaconToken` |
+
+Ahrefs keys web analytics by registrable domain, so `ahrefsKey` is the same key as `andrewconnell.com`'s; Ahrefs reports tell the sites apart by hostname. Both values are public by design: they ship in the page.
+
+> [!NOTE]
+> A Cloudflare Web Analytics token is 32 hex characters, the shape `scripts/no-zone-ids.mts` rejects as a possible Cloudflare id in any tracked file. Adding it to `site.yml` needs an exemption in that guard first.
+
+### When the page carries analytics
+
+Only a build with `SITE_ANALYTICS=on` emits anything, and only for the sinks with a value: an empty value means not set. `site-pages.yml` is the only build that sets it. A local build, `npm run dev`, the unit tests and the visual baselines carry no analytics at all.
+
+The loader validates the `analytics` block on every build, on or off, so a bad value fails a pull request rather than the deploy. The footer note (`analytics.privacyNote`), and the same sentence at the end of `index.md`, appear only when at least one sink is on, so the page never describes analytics it does not run.
+
+### Why cookieless
+
+- Ahrefs and Cloudflare store nothing on the device by design: andrewconnell.com classifies both as strictly necessary for that reason (`docs/telemetry.md` there). The guarantee holds only until either vendor changes its script, so recheck by hand after a vendor change: `e2e/analytics.spec.ts` runs a stub, not the real `analytics.js`.
+- `e2e/analytics.spec.ts` asserts the page's side on every run: no cookie, and no storage key other than the page's own `theme`.
+
+### Events
+
+Every event goes through `trackEvent(name, props)` in `site/src/lib/analytics.ts`, which sends it to Ahrefs as `AhrefsAnalytics.sendEvent(name, { props })`, the way andrewconnell.com's `AhrefsSink` sends it. Cloudflare Web Analytics takes no custom events. `trackEvent` never throws, and with no sink configured it does nothing. Ahrefs drops events sent before its script loads. Properties are fixed values the code chooses, never text a visitor typed.
+
+| Event | Properties | When |
+| --- | --- | --- |
+| `site/copy_install_command` | none | the install command copies from the hero |
+| `site/copy_agent_prompt` | none | the agent prompt copies, from the hero's Agent tab or the quick start card |
+| `site/open_llms_txt` | none | a click on any link to this site's `llms.txt` |
+| `site/outbound_click` | `host` (`github.com`, `www.npmjs.com`), `target` (`github`, `marketplace`, `npm`) | a click on a link to GitHub, the Marketplace or npm; other outbound links send nothing |
+| `site/theme_toggle` | `theme` (`light`, `dark`), the theme picked | the header theme toggle |
+
+A copy sends its event only when the copy worked. One delegated listener catches link clicks, primary and middle clicks both.
+
+### Add analytics to another project's site
+
+1. In Ahrefs and in the Cloudflare dashboard, add the site and copy the Ahrefs data key and the Cloudflare beacon token.
+1. Set `analytics` in its `site.yml`: `ahrefsKey`, `cloudflareBeaconToken`, and a `privacyNote` that names what is collected.
+1. In its Pages workflow's build step, set `SITE_ANALYTICS: 'on'` under `env:`.
+1. Run `npm run test:visual` to confirm `e2e/analytics.spec.ts` passes with the new values.
+
 ## Copy the site to another project
 
 1. Copy `site/` without `node_modules/`, `dist/` and `.build/`.
 1. Replace `content/`: `site.yml`, the section files, `llms.txt` and the images. Point `product.versionFrom` at the project's `package.json`, or set `product.version`.
 1. Replace `test/facts.test.ts` with checks against the new project's README and code, or delete it.
 1. Run `npm run social-image`, `npm test`, and `npm run test:visual:update`, then review the new baselines.
-1. Copy the workflows that build, test and deploy the site, and point the DNS name at GitHub Pages.
+1. Copy the workflows that build, test, deploy and monitor the site, and point the DNS name at GitHub Pages. Change `DEFAULT_URL` in `tools/monitor/lib.mts`.
+1. Replace or remove the `analytics` block in `site.yml` ([Add analytics to another project's site](#add-analytics-to-another-projects-site)); the Ahrefs key in it belongs to `andrewconnell.com`.

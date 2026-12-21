@@ -79,8 +79,9 @@ The product site in `site/` has its own workflows, none of them required checks 
 | `test-site.yml` | PRs and pushes to `main` that touch `site/`, and by hand | type-check, unit tests and build, then the linux visual snapshots in the Playwright container; by hand with `update_snapshots`, it uploads the changed linux baselines as an artifact |
 | `site-pages.yml` | pushes to `main` that touch `site/`, and by hand | the same unit gate, then a deploy of `site/dist` to GitHub Pages, then `site-agent-checks.yml` |
 | `site-agent-checks.yml` | weekly, by hand, and after each Pages deploy | the IsItAgentReady and afdocs scans of the live site, reported in the job summary |
+| `site-monitor.yml` | daily, and by hand | checks the live page and agent files answer 200, `http://` redirects to `https://`, and the TLS certificate has more than 14 days left; a failure opens or comments on the "Product site check failed" issue, and the next pass closes it |
 
-They are path-filtered, and a required check that never reports leaves a PR pending, so the ruleset does not require them. `site-pages.yml` runs the unit gate again before it deploys.
+`test-site.yml` and `site-pages.yml` are path-filtered, and a required check that never reports leaves a PR pending, so the ruleset does not require them. `site-pages.yml` runs the unit gate again before it deploys.
 
 ## 4. Skip markers
 

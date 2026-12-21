@@ -1,0 +1,82 @@
+# The product site
+
+The one-page product site at `zonekeeper.andrewconnell.com` lives in [`site/`](../site/). It is its own npm package, separate from the published `@andrewconnell/zonekeeper` package: TypeScript, Vite, React 19, Tailwind CSS v4, Vitest and Playwright. The page is prerendered to static HTML at build time and hydrated in the browser, so it reads fully without JavaScript. Nothing under `site/` ships in the npm package or cuts a release.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `site/content/site.yml` | Metadata, links, the hero, the agent prompt, the screenshot, the used-on list and the footer. Also the robots.txt content signal (`contentSignal`). |
+| `site/content/sections/*.md` | The prose sections: `how-it-works.md`, `features.md`, `quick-start.md`. A missing file drops its section and its header link. |
+| `site/content/llms.txt` | The agent runbook, served at `/llms.txt`. |
+| `site/content/images/` | Images the content names as `images/<file>`, copied to `dist/images/`. |
+| `site/public/` | Files served as they are: `favicon.svg` and `social.png`. |
+| `site/src/content/` | The typed content loader (`load.ts`), the section parser and the `SiteContent` types. |
+| `site/src/components/` | One React component per section. No product text lives here. |
+| `site/src/generate/` | The head tags, JSON-LD, `index.md`, `robots.txt` and `sitemap.xml` generators. |
+| `site/tools/` | Node tooling: `prerender.mts`, `serve.mts`, `social-image.mts`, `test-visual.mts`. |
+| `site/test/` | Vitest tests. `facts.test.ts` checks the site's claims against this repository. |
+| `site/e2e/` | Playwright specs and the visual baselines. |
+| `site/scripts/` | The agent-readiness and agent-docs scans the scheduled workflow runs. |
+
+## How the build works
+
+`npm run build` in `site/` runs three steps:
+
+1. `vite build` bundles the app into `site/dist/`. A Vite plugin in `vite.config.mts` runs the content loader and hands the result to the app as the `virtual:site-content` module, so the browser never parses YAML.
+1. `vite build --ssr src/entry-server.tsx` builds the server renderer into `site/.build/ssr/`.
+1. `node tools/prerender.mts` renders the app into `dist/index.html`, adds the head tags (canonical, Open Graph, Twitter card, the agent directive comment, the markdown and `llms.txt` links, JSON-LD) and the hidden agent links at the top of `<body>`, and writes `index.md`, `llms.txt`, `robots.txt` and `sitemap.xml`.
+
+`index.md` is generated from the same content as the page, so the two cannot drift. The header version comes from the root `package.json` (`product.versionFrom` in `site.yml`); set `SITE_VERSION` to override it.
+
+## Edit the content
+
+The loader validates everything and fails the build with the file and the path of the bad value: a missing field, a wrong type, an unknown key, an unknown icon, a missing image or an unknown placeholder.
+
+- Strings in `site.yml`, the section files and `llms.txt` can use `{{url}}`, `{{repo}}`, `{{npm}}`, `{{marketplace}}` and `{{version}}`. Single braces, such as `{owner}` in a `gh` command, are left alone.
+- Inline text accepts `code`, **bold** and `[links](https://example.com)`. Nothing else is parsed, and no HTML is ever injected.
+- A section file is YAML front matter (`title`, optional `navLabel` and `intro`) and a body. `how-it-works.md` and `features.md` use `## Title` blocks with one paragraph each; a feature sets its icon with `{icon=shield}` after the title. `quick-start.md` uses `1.` list items, each one paragraph with an optional fenced code block indented four spaces.
+- Image widths and heights are read from the files. A light and dark pair must be the same size.
+- After changing the product name, tagline or description, redraw the social card with `npm run social-image` and commit `public/social.png`. It is deterministic: the same inputs give the same bytes.
+
+The plan-comment screenshots in `content/images/` are captures of a plan the repository's `renderComment` produced for `example.com` data, rendered as GitHub renders the comment, in GitHub's light and dark themes, at 2x.
+
+## Run it
+
+From `site/`:
+
+```bash
+npm ci
+npm run dev         # the dev server, with the same head tags as the build
+npm run build       # dist/
+npm run preview     # serve dist/ at http://127.0.0.1:4173/
+npm run typecheck
+npm test            # Vitest
+npm run test:coverage
+```
+
+## Browser and visual tests
+
+`npm run test:visual` builds `dist/` with the version pinned to `v0.0.0` (so a release changes no screenshot), then runs the Playwright suite twice in parallel: natively on macOS and in the official `mcr.microsoft.com/playwright:v<version>-noble` container with Docker. The suite covers full-page screenshots on desktop (1280 × 720) and mobile (375 × 812) in both themes, the theme toggle and its stored pick, the pre-paint theme script, copy buttons, the agent tabs, anchor links, the skip link, focus outlines, horizontal overflow, the no-JavaScript page, hydration errors, the agent files, and an axe accessibility scan with no violations allowed.
+
+| Script | Runs |
+| --- | --- |
+| `test:visual` | darwin and linux |
+| `test:visual:darwin`, `test:visual:linux` | one platform |
+| `test:visual:update`, `test:visual:darwin:update`, `test:visual:linux:update` | the same, rewriting the baselines |
+
+The runner accepts `--no-build` and passes any other argument to `playwright test`, such as `-g "theme"` or `--update-snapshots=all`. Baselines live in `site/e2e/*.spec.ts-snapshots/` with a `-darwin` or `-linux` suffix; reports and results go to `site/.build/playwright/<platform>/`. A `--no-build` run must test a `dist/` built with `SITE_VERSION=v0.0.0`, or the header check fails.
+
+To refresh the baselines after an intended visual change:
+
+1. Run `npm run test:visual:update` in `site/`.
+1. Look at the changed PNGs before you commit them.
+1. Run `npm run test:visual` to confirm both platforms pass.
+
+## Copy the site to another project
+
+1. Copy `site/` without `node_modules/`, `dist/` and `.build/`.
+1. Replace `content/`: `site.yml`, the section files, `llms.txt` and the images. Point `product.versionFrom` at the project's `package.json`, or set `product.version`.
+1. Replace `test/facts.test.ts` with checks against the new project's README and code, or delete it.
+1. Run `npm run social-image`, `npm test`, and `npm run test:visual:update`, then review the new baselines.
+1. Copy the workflows that build, test and deploy the site, and point the DNS name at GitHub Pages.

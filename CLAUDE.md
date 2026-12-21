@@ -44,6 +44,7 @@ examples/          a sample zone file and the workflow `init` writes, linted in 
 test/              Vitest tests for src/, with example.com fixtures in test/fixtures/
 scripts/           repo tooling and guard tests (.mts)
 docs/              documentation, specs, and ADRs (docs/adrs/)
+site/              the product site (its own npm package; see docs/site.md)
 .github/           workflows and composite actions
 .claude/           Claude Code settings, rules, and commands
 ```

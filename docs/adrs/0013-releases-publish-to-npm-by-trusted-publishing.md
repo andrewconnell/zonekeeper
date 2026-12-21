@@ -42,7 +42,7 @@ Each release must reach npm as the CLI, with the same version as the Action, and
 
 - A `publish-npm` job in `release-please.yml` runs after release-please creates a release. It runs in the `npm-publish` environment, with `id-token: write` on that job only, checks out the release commit, installs without a cache, and runs `npm publish --provenance`.
 - The npm trusted publisher names the repository, `release-please.yml` and the `npm-publish` environment.
-- `publishConfig.tag` stays `next` until v1.0.0. Moving `latest` is a person's step at the launch.
+- `publishConfig.tag` stays `next` until v1.0.0. Moving `latest` is a person's step at the launch. See the amendment below.
 - The job fails when `package.json` and the release tag disagree, and does nothing when the version is already on npm, so a re-run is safe.
 - A `move-major-tag` job points `v<major>` (`v0` until v1.0.0) at each release with the release-please App token. Docs and `init` still pin a full SHA.
 - The npm package leaves out `dist/action/`: GitHub runs the Action from the repository, never from npm.
@@ -60,6 +60,15 @@ Each release must reach npm as the CLI, with the same version as the Action, and
 
 - Until the trusted publisher is configured on npmjs.com, `publish-npm` fails on each release. The tag and the GitHub Release are not affected.
 - Pre-1.0 users must install `@andrewconnell/zonekeeper@next`.
+
+## Amendment — 2026-12-21 (#10)
+
+v1.0.0 publishes to `latest` through the same job, instead of a person moving the dist-tag by hand.
+
+- `publishConfig.tag` is `latest`. The pull request that changes it carries a `Release-As: 1.0.0` footer, so the release it triggers is v1.0.0 and lands on `latest` in one step, with provenance.
+- No person runs `npm dist-tag`. The trusted publisher keeps **Allow npm dist-tag** unticked: a publish with `--tag latest` needs only **Allow npm publish**.
+- `next` stays on the last 0.x release.
+- `move-major-tag` creates `v1` at v1.0.0 and moves it on each 1.x release.
 
 ## References
 

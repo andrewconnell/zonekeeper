@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
+import type { EventName } from "../lib/analytics";
 import { CopyButton } from "./CopyButton";
 
 export interface CommandTab {
@@ -9,6 +10,8 @@ export interface CommandTab {
   kind: "command" | "prompt";
   /** Copy button label for screen readers. */
   copyLabel: string;
+  /** The analytics event a successful copy sends. */
+  event?: EventName;
 }
 
 function Chip({ tab }: { tab: CommandTab }) {
@@ -29,7 +32,7 @@ function Chip({ tab }: { tab: CommandTab }) {
       >
         {tab.value}
       </code>
-      <CopyButton value={tab.value} label={tab.copyLabel} className="ml-2" />
+      <CopyButton value={tab.value} label={tab.copyLabel} event={tab.event} className="ml-2" />
     </div>
   );
 }

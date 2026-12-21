@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadSite } from "../src/content/load.ts";
+import { analyticsEnv, loadSite } from "../src/content/load.ts";
 import type { SiteContent } from "../src/content/types.ts";
 import { renderRobots, renderSitemap } from "../src/generate/crawl.ts";
 import { LLMS_PATH, MARKDOWN_PATH } from "../src/generate/head.ts";
@@ -19,10 +19,11 @@ import { renderMarkdown } from "../src/generate/markdown.ts";
 import { renderPage } from "../src/generate/page.ts";
 
 const root = join(import.meta.dirname, "..");
-const dist = join(root, "dist");
+// SITE_DIST matches vite.config.mts: the analytics test build goes elsewhere
+const dist = join(root, process.env.SITE_DIST || "dist");
 
 async function main(): Promise<void> {
-  const data = loadSite({ root, version: process.env.SITE_VERSION || undefined });
+  const data = loadSite({ root, version: process.env.SITE_VERSION || undefined, analytics: analyticsEnv(process.env) });
   const entry = join(root, ".build", "ssr", "entry-server.js");
   if (!existsSync(entry)) throw new Error(`${entry} is missing; run the SSR build first`);
   const { render } = (await import(pathToFileURL(entry).href)) as { render: (content: SiteContent) => string };
@@ -37,7 +38,9 @@ async function main(): Promise<void> {
   for (const file of ["favicon.svg", data.meta.socialImage.src]) {
     if (!existsSync(join(dist, file))) throw new Error(`dist/${file} is missing; it belongs in public/`);
   }
-  console.log(`prerendered ${data.meta.url} (${data.content.product.version ?? "no version"}) into dist/`);
+  const a = data.content.analytics;
+  const sinks = a ? [a.ahrefsKey && "Ahrefs", a.cloudflareBeaconToken && "Cloudflare"].filter(Boolean).join(", ") : "none";
+  console.log(`prerendered ${data.meta.url} (${data.content.product.version ?? "no version"}) into ${dist}; analytics: ${sinks}`);
 }
 
 main().catch((err: unknown) => {

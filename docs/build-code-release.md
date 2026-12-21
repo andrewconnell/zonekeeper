@@ -6,7 +6,7 @@ Related docs: [`CLAUDE.md`](../CLAUDE.md) for architecture and commands, [`docs/
 
 ## The whole flow
 
-Every push to `main` runs the tests and release-please. release-please works out whether a version should be cut. Nothing deploys from this repo: a release is a tag, a GitHub Release, a move of the floating major tag and an npm publish.
+Every push to `main` runs the tests and release-please. release-please works out whether a version should be cut. A release is a tag, a GitHub Release, a move of the floating major tag and an npm publish. The one deployment is the product site: `site-pages.yml` publishes `site/` to GitHub Pages on pushes to `main` that touch it, independent of any release (section 5).
 
 ```mermaid
 flowchart TD
@@ -72,6 +72,16 @@ Tests gate pull requests (ADR [0006](adrs/0006-tests-gate-prs.md)). Every PR and
 
 `version-advisor.yml` comments the predicted bump on every PR and fails when a change to versioned paths has a title that is not a Conventional Commit.
 
+The product site in `site/` has its own workflows, none of them required checks ([`site.md`](site.md#ci-deploy-and-scans)):
+
+| Workflow | Runs on | What it runs |
+| --- | --- | --- |
+| `test-site.yml` | PRs and pushes to `main` that touch `site/`, and by hand | type-check, unit tests and build, then the linux visual snapshots in the Playwright container; by hand with `update_snapshots`, it uploads the changed linux baselines as an artifact |
+| `site-pages.yml` | pushes to `main` that touch `site/`, and by hand | the same unit gate, then a deploy of `site/dist` to GitHub Pages, then `site-agent-checks.yml` |
+| `site-agent-checks.yml` | weekly, by hand, and after each Pages deploy | the IsItAgentReady and afdocs scans of the live site, reported in the job summary |
+
+They are path-filtered, and a required check that never reports leaves a PR pending, so the ruleset does not require them. `site-pages.yml` runs the unit gate again before it deploys.
+
 ## 4. Skip markers
 
 | Marker | Skips | Where it's valid |
@@ -96,6 +106,8 @@ ADR [0013](adrs/0013-releases-publish-to-npm-by-trusted-publishing.md) records t
 **The Marketplace** lists the Action from a GitHub Release. The listing name is `Zonekeeper DNS for Cloudflare`, from `name:` in `action.yml`. A person lists it once, by editing a release on GitHub and selecting **Publish this Action to the GitHub Marketplace**. Later releases update the listing.
 
 **A forced version** comes from a `Release-As: X.Y.Z` footer in a squash commit's body. release-please opens the release PR at that version whatever the commit type. Use it only to force a version the commit types would not produce.
+
+**The product site** deploys from `site-pages.yml`, not from a release. Its `deploy` job alone gets `pages: write` and `id-token: write`, in the `github-pages` environment, and the build job installs without a dependency cache, so a poisoned cache cannot ship in the site. `release-please-config.json` excludes `site`, so a site change never cuts a release.
 
 `.claude/settings.json` denies `npm publish`, `npm unpublish`, `npm dist-tag` and `npm deprecate` to Claude Code sessions, so a person runs any of these by hand.
 
@@ -213,6 +225,8 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
    ```
 
 1. On npmjs.com, open the `@andrewconnell/zonekeeper` package settings and add a trusted publisher: GitHub Actions, organization or user `andrewconnell`, repository `zonekeeper`, workflow `release-please.yml`, environment `npm-publish`. Under **Allowed actions**, tick **Allow npm publish** and leave **Allow npm dist-tag** unticked. Then, under **Publishing access**, select **Require two-factor authentication and disallow tokens**.
+
+1. Set up GitHub Pages for the product site: choose **GitHub Actions** as the Pages source, verify `andrewconnell.com` at the account level (Settings, Pages, Verified domains), add the `zonekeeper` CNAME to the zone file in andrewconnell/andrewconnell.com, then set the custom domain `zonekeeper.andrewconnell.com` and enable **Enforce HTTPS** once the certificate is issued. The first `site-pages.yml` run creates the `github-pages` environment.
 
 1. Confirm the ruleset and the merge settings took effect.
 

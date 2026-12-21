@@ -229,6 +229,12 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 
 1. Set up GitHub Pages for the product site: choose **GitHub Actions** as the Pages source, verify `andrewconnell.com` at the account level (Settings, Pages, Verified domains), add the `zonekeeper` CNAME to the zone file in andrewconnell/andrewconnell.com, then set the custom domain `zonekeeper.andrewconnell.com` and enable **Enforce HTTPS** once the certificate is issued. The first `site-pages.yml` run creates the `github-pages` environment.
 
+1. Once Cloudflare Web Analytics has the product site, set its token as a repository variable; until then the page carries no beacon ([`site.md`](site.md#analytics)).
+
+   ```bash
+   gh variable set SITE_CF_BEACON_TOKEN --repo andrewconnell/zonekeeper --body '<token>'
+   ```
+
 1. Confirm the ruleset and the merge settings took effect.
 
    ```bash

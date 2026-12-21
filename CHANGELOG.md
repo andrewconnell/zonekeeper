@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0](https://github.com/andrewconnell/zonekeeper/compare/v0.11.0...v1.0.0) (2026-12-21)
+
+
+### Bug Fixes
+
+* **cli:** point a cf-dns import at plan (PR [#49](https://github.com/andrewconnell/zonekeeper/issues/49)) ([b4768d2](https://github.com/andrewconnell/zonekeeper/commit/b4768d2aa8a89a55fcbb10778adaaa4cf286e3a4)), closes [#12](https://github.com/andrewconnell/zonekeeper/issues/12)
+
+
+### Miscellaneous Chores
+
+* publish releases to npm latest (PR [#51](https://github.com/andrewconnell/zonekeeper/issues/51)) ([04e7dfb](https://github.com/andrewconnell/zonekeeper/commit/04e7dfb590f900c2ec02ec2b512c3acd38241fcf)), closes [#10](https://github.com/andrewconnell/zonekeeper/issues/10)
+
 ## [0.11.0](https://github.com/andrewconnell/zonekeeper/compare/v0.10.0...v0.11.0) (2026-12-20)
 
 

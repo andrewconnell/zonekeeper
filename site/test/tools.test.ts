@@ -99,6 +99,7 @@ describe("analyticsTestEnv", () => {
     const env = analyticsTestEnv();
     expect(env.SITE_DIST).toBe(ANALYTICS_TEST_DIST);
     expect(env.SITE_VERSION).toBe("v0.0.0");
+    expect(env.SITE_CF_BEACON_TOKEN).toBe("");
     expect(analyticsEnv(env)).toEqual({ on: true });
   });
 });

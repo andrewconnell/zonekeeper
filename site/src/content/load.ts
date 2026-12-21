@@ -45,12 +45,22 @@ export interface LoadOptions {
 export interface AnalyticsEnv {
   /** SITE_ANALYTICS=on. Off, the page carries no analytics whatever site.yml says. */
   on: boolean;
+  /**
+   * SITE_CF_BEACON_TOKEN, the Cloudflare Web Analytics token. From the
+   * env, never a file: it is 32 hex characters, which the no-zone-ids
+   * guard rejects in any tracked file. Empty or unset means no beacon.
+   */
+  cloudflareBeaconToken?: string | undefined;
 }
 
-/** Reads SITE_ANALYTICS. Only the exact value "on" turns analytics on. */
+/** Reads SITE_ANALYTICS and SITE_CF_BEACON_TOKEN. Only the exact value "on" turns analytics on. */
 export function analyticsEnv(env: Record<string, string | undefined>): AnalyticsEnv {
-  return { on: env.SITE_ANALYTICS?.trim() === "on" };
+  const token = env.SITE_CF_BEACON_TOKEN?.trim();
+  return { on: env.SITE_ANALYTICS?.trim() === "on", ...(token ? { cloudflareBeaconToken: token } : {}) };
 }
+
+/** The shape of a Cloudflare Web Analytics token. */
+export const CF_BEACON_TOKEN = /^[0-9a-f]{32}$/;
 
 type Obj = Record<string, unknown>;
 
@@ -174,7 +184,7 @@ function intro(r: Reader, o: Obj) {
   return { title: r.str(o, "title", ""), ...(navLabel ? { navLabel } : {}), ...(text ? { intro: text } : {}) };
 }
 
-const ANALYTICS_KEYS = ["ahrefsKey", "cloudflareBeaconToken", "privacyNote"] as const;
+const ANALYTICS_KEYS = ["ahrefsKey", "privacyNote"] as const;
 
 /**
  * Validates the optional `analytics` block on every build, so a bad value
@@ -182,7 +192,15 @@ const ANALYTICS_KEYS = ["ahrefsKey", "cloudflareBeaconToken", "privacyNote"] as 
  * this build turns on: none unless `env.on`, and only those with a value.
  */
 function loadAnalytics(r: Reader, value: unknown, env: AnalyticsEnv | undefined): Analytics | undefined {
-  if (value === undefined || value === null) return undefined;
+  const cloudflareBeaconToken = env?.on ? env.cloudflareBeaconToken : undefined;
+  if (cloudflareBeaconToken !== undefined && !CF_BEACON_TOKEN.test(cloudflareBeaconToken)) {
+    throw new ContentError("SITE_CF_BEACON_TOKEN must be a Cloudflare Web Analytics token: 32 lowercase hex characters");
+  }
+  if (value === undefined || value === null) {
+    // the footer note lives in the block, and the page must never run analytics it does not name
+    if (cloudflareBeaconToken !== undefined) r.fail("analytics", "is missing, but SITE_CF_BEACON_TOKEN is set; add the block and its privacyNote");
+    return undefined;
+  }
   const o = r.obj(value, "analytics", ANALYTICS_KEYS);
   // empty means "not set yet", so the file can list every key
   const token = (key: (typeof ANALYTICS_KEYS)[number], pattern: RegExp, shape: string): string | undefined => {
@@ -192,7 +210,6 @@ function loadAnalytics(r: Reader, value: unknown, env: AnalyticsEnv | undefined)
     return v;
   };
   const ahrefsKey = token("ahrefsKey", /^[A-Za-z0-9+/=_-]{8,128}$/, "an Ahrefs data key (letters, digits, + / = _ -)");
-  const cloudflareBeaconToken = token("cloudflareBeaconToken", /^[A-Za-z0-9]{16,64}$/, "a Cloudflare Web Analytics token (letters and digits)");
   const privacyNote = r.str(o, "privacyNote", "analytics");
   if (!env?.on || (!ahrefsKey && !cloudflareBeaconToken)) return undefined;
   return {

@@ -32,7 +32,7 @@ export interface SiteContent {
 export interface Analytics {
   /** Ahrefs Web Analytics data key: the `data-key` of analytics.js. */
   ahrefsKey?: string;
-  /** Cloudflare Web Analytics site token: the `token` in `data-cf-beacon`. */
+  /** Cloudflare Web Analytics site token, the `token` in `data-cf-beacon`. From SITE_CF_BEACON_TOKEN. */
   cloudflareBeaconToken?: string;
   /** One footer sentence naming what is collected. Inline Markdown allowed. */
   privacyNote: string;

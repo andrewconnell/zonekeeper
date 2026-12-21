@@ -59,10 +59,17 @@ describe('renderMarkdown', () => {
     expect(protectedLine).toContain('NOT APPLIED');
   });
 
-  it('marks every undeclared line as not applied', () => {
+  it('says an undeclared record is not in the zone file and is never deleted', () => {
     const output = renderMarkdown(plan, 'example.com');
     const undeclaredLine = output.split('\n').find((l) => l.includes('TXT mystery'));
-    expect(undeclaredLine).toContain('NOT APPLIED');
+    expect(undeclaredLine).toBe('- 🔒 **TXT mystery** is live but not in the zone file — left as it is, never deleted');
+  });
+
+  it('never words an undeclared record as a declaration or a delete', () => {
+    const output = renderMarkdown(plan, 'example.com');
+    const undeclaredLine = output.split('\n').find((l) => l.includes('TXT mystery'))!;
+    expect(undeclaredLine).not.toContain('declaration');
+    expect(undeclaredLine).not.toContain('(delete)');
   });
 
   it('never marks a managed change as not applied', () => {

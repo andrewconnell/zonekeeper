@@ -14794,6 +14794,9 @@ function line(item, willApply, max) {
   const head = willApply ? `- ${ICON[item.action]} \`${item.action}\` **${item.key}**${fields}${reason}` : `- \u{1F512} **${item.key}** differs from the declaration (${item.action})${fields}${reason} \u2014 NOT APPLIED`;
   return [head, ...details(item, max)].join("\n");
 }
+function undeclaredLine(item, max) {
+  return [`- \u{1F512} **${item.key}** is live but not in the zone file \u2014 left as it is, never deleted`, ...details(item, max)].join("\n");
+}
 var changed = (items) => items.filter((item) => item.action !== "noop");
 function header(plan, zone) {
   const parts = [`# DNS plan: ${zone}
@@ -14839,7 +14842,7 @@ function renderMarkdown(plan, zone, options = {}) {
     parts.push(
       "These are never deleted. Either add them to the zone file or remove them by hand.\n"
     );
-    parts.push(undeclared.map((item) => line(item, false, max)).join("\n"));
+    parts.push(undeclared.map((item) => undeclaredLine(item, max)).join("\n"));
     parts.push("");
   }
   parts.push(...owned(plan));

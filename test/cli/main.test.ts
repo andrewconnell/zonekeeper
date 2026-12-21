@@ -175,7 +175,7 @@ describe('zonekeeper plan', () => {
     expect(code).toBe(2);
     expect(out).toContain('DNSSEC: disabled\n\n> ⚠️ DNSSEC is disabled, so DNS-AID scanners treat the _agents SVCB records as unvalidated');
     expect(out).toContain('- ℹ️ **AAAA api** — Cloudflare owns this record (read-only)');
-    expect(out).toContain('**SVCB _index._agents** differs');
+    expect(out).toContain('**SVCB _index._agents** is live but not in the zone file');
     expect(out).not.toContain('**AAAA api** differs');
     expect(cf.calls.filter((c) => c.path.endsWith('/dnssec')).map((c) => c.method)).toEqual(['GET']);
   });

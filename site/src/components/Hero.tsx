@@ -31,8 +31,8 @@ export function Hero({ product, hero, agent }: HeroProps) {
   const [primary, ...secondary] = hero.actions;
   const tabs: CommandTab[] = [];
   if (hero.installCommand)
-    tabs.push({ label: "Terminal", value: hero.installCommand, kind: "command", copyLabel: "Copy install command" });
-  if (agent) tabs.push({ label: "Agent", value: agent.prompt, kind: "prompt", copyLabel: "Copy agent prompt" });
+    tabs.push({ label: "Terminal", value: hero.installCommand, kind: "command", copyLabel: "Copy install command", event: "site/copy_install_command" });
+  if (agent) tabs.push({ label: "Agent", value: agent.prompt, kind: "prompt", copyLabel: "Copy agent prompt", event: "site/copy_agent_prompt" });
 
   return (
     <section aria-labelledby="hero-title" className="pt-16 pb-12 sm:pt-24 sm:pb-16">

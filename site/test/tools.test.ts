@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contentType, resolvePath } from "../tools/serve.mts";
-import { dockerRunArgs, parseArgs, playwrightImage, playwrightTestArgs, prefixer } from "../tools/test-visual/lib.mts";
+import { analyticsTestEnv, ANALYTICS_TEST_DIST, dockerRunArgs, parseArgs, playwrightImage, playwrightTestArgs, prefixer } from "../tools/test-visual/lib.mts";
+import { analyticsEnv } from "../src/content/load.ts";
 import { render } from "../src/entry-server";
 import { realSite } from "./helpers";
 
@@ -90,5 +91,15 @@ describe("entry-server", () => {
     const html = render(realSite().content);
     expect(html).toContain('id="hero-title"');
     expect(html).toContain("DNS-as-code");
+  });
+});
+
+describe("analyticsTestEnv", () => {
+  it("turns analytics on, into its own folder", () => {
+    const env = analyticsTestEnv();
+    expect(env.SITE_DIST).toBe(ANALYTICS_TEST_DIST);
+    expect(env.SITE_VERSION).toBe("v0.0.0");
+    expect(env.CLOUDFLARE_WEB_ANALYTICS_TOKEN).toBe("");
+    expect(analyticsEnv(env)).toEqual({ on: true });
   });
 });

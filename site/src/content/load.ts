@@ -16,6 +16,7 @@ import { ContentError, parseBlocks, parseFrontMatter, parseSteps } from "./parse
 import {
   ICON_NAMES,
   type AgentRunbook,
+  type Analytics,
   type FeaturesSection,
   type HeroAction,
   type HowItWorksSection,
@@ -36,7 +37,30 @@ export interface LoadOptions {
   root: string;
   /** Replaces the version read from `product.versionFrom`, such as "v0.0.0" for stable screenshots. */
   version?: string | undefined;
+  /** Whether this build emits analytics. See `analyticsEnv`. */
+  analytics?: AnalyticsEnv | undefined;
 }
+
+/** The build environment's part in analytics. */
+export interface AnalyticsEnv {
+  /** SITE_ANALYTICS=on. Off, the page carries no analytics whatever site.yml says. */
+  on: boolean;
+  /**
+   * CLOUDFLARE_WEB_ANALYTICS_TOKEN, the Cloudflare Web Analytics token. From the
+   * env, never a file: it is 32 hex characters, which the no-zone-ids
+   * guard rejects in any tracked file. Empty or unset means no beacon.
+   */
+  cloudflareBeaconToken?: string | undefined;
+}
+
+/** Reads SITE_ANALYTICS and CLOUDFLARE_WEB_ANALYTICS_TOKEN. Only the exact value "on" turns analytics on. */
+export function analyticsEnv(env: Record<string, string | undefined>): AnalyticsEnv {
+  const token = env.CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim();
+  return { on: env.SITE_ANALYTICS?.trim() === "on", ...(token ? { cloudflareBeaconToken: token } : {}) };
+}
+
+/** The shape of a Cloudflare Web Analytics token. */
+export const CF_BEACON_TOKEN = /^[0-9a-f]{32}$/;
 
 type Obj = Record<string, unknown>;
 
@@ -160,7 +184,42 @@ function intro(r: Reader, o: Obj) {
   return { title: r.str(o, "title", ""), ...(navLabel ? { navLabel } : {}), ...(text ? { intro: text } : {}) };
 }
 
-export function loadSite({ root, version: versionOverride }: LoadOptions): SiteData {
+const ANALYTICS_KEYS = ["ahrefsKey", "privacyNote"] as const;
+
+/**
+ * Validates the optional `analytics` block on every build, so a bad value
+ * fails a pull request rather than only the deploy, and returns the sinks
+ * this build turns on: none unless `env.on`, and only those with a value.
+ */
+function loadAnalytics(r: Reader, value: unknown, env: AnalyticsEnv | undefined): Analytics | undefined {
+  const cloudflareBeaconToken = env?.on ? env.cloudflareBeaconToken : undefined;
+  if (cloudflareBeaconToken !== undefined && !CF_BEACON_TOKEN.test(cloudflareBeaconToken)) {
+    throw new ContentError("CLOUDFLARE_WEB_ANALYTICS_TOKEN must be a Cloudflare Web Analytics token: 32 lowercase hex characters");
+  }
+  if (value === undefined || value === null) {
+    // the footer note lives in the block, and the page must never run analytics it does not name
+    if (cloudflareBeaconToken !== undefined) r.fail("analytics", "is missing, but CLOUDFLARE_WEB_ANALYTICS_TOKEN is set; add the block and its privacyNote");
+    return undefined;
+  }
+  const o = r.obj(value, "analytics", ANALYTICS_KEYS);
+  // empty means "not set yet", so the file can list every key
+  const token = (key: (typeof ANALYTICS_KEYS)[number], pattern: RegExp, shape: string): string | undefined => {
+    const v = o[key];
+    if (v === undefined || v === null || v === "") return undefined;
+    if (typeof v !== "string" || !pattern.test(v)) r.fail(`analytics.${key}`, `must be ${shape}`);
+    return v;
+  };
+  const ahrefsKey = token("ahrefsKey", /^[A-Za-z0-9+/=_-]{8,128}$/, "an Ahrefs data key (letters, digits, + / = _ -)");
+  const privacyNote = r.str(o, "privacyNote", "analytics");
+  if (!env?.on || (!ahrefsKey && !cloudflareBeaconToken)) return undefined;
+  return {
+    ...(ahrefsKey ? { ahrefsKey } : {}),
+    ...(cloudflareBeaconToken ? { cloudflareBeaconToken } : {}),
+    privacyNote,
+  };
+}
+
+export function loadSite({ root, version: versionOverride, analytics: analyticsOptions }: LoadOptions): SiteData {
   const file = "content/site.yml";
   const path = join(root, file);
   if (!existsSync(path)) throw new ContentError(`${file}: not found in ${root}`);
@@ -195,6 +254,7 @@ export function loadSite({ root, version: versionOverride }: LoadOptions): SiteD
     "screenshot",
     "usedOn",
     "footer",
+    "analytics",
   ]);
   const url = r.url(top0, "url", "");
   if (!url.endsWith("/")) r.fail("url", "must end with /");
@@ -263,6 +323,8 @@ export function loadSite({ root, version: versionOverride }: LoadOptions): SiteD
     screenshot = { image: image(r, root, o.image, "screenshot.image"), ...(caption ? { caption } : {}) };
   }
 
+  const analytics = loadAnalytics(r, top.analytics, analyticsOptions);
+
   const content: SiteContent = {
     product: {
       name: r.str(product1, "name", "product"),
@@ -287,6 +349,7 @@ export function loadSite({ root, version: versionOverride }: LoadOptions): SiteD
       license: license.label,
       licenseUrl: license.href,
     },
+    ...(analytics ? { analytics } : {}),
   };
 
   const theme = r.obj(top.themeColor, "themeColor", ["light", "dark"]);

@@ -8,6 +8,19 @@ export type PlatformChoice = (typeof PLATFORMS)[number];
 /** The version every visual run builds with, so a release changes no screenshot. */
 export const VISUAL_SITE_VERSION = "v0.0.0";
 
+/** Where the analytics build goes, and the port Playwright serves it on. */
+export const ANALYTICS_TEST_DIST = ".build/analytics-dist";
+export const ANALYTICS_TEST_PORT = 4319;
+
+/**
+ * The env for the analytics build: the Pages deploy's SITE_ANALYTICS=on
+ * and the real site.yml values. CLOUDFLARE_WEB_ANALYTICS_TOKEN is cleared, so a
+ * token in the caller's env cannot change what the spec sees.
+ */
+export function analyticsTestEnv(): Record<string, string> {
+  return { SITE_VERSION: VISUAL_SITE_VERSION, SITE_ANALYTICS: "on", CLOUDFLARE_WEB_ANALYTICS_TOKEN: "", SITE_DIST: ANALYTICS_TEST_DIST };
+}
+
 export interface VisualOptions {
   platform: PlatformChoice;
   update: boolean;

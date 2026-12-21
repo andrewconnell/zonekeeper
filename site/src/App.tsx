@@ -19,7 +19,7 @@ export function buildNav(content: SiteContent): NavItem[] {
 }
 
 export function App({ content }: { content: SiteContent }) {
-  const { product, hero, agent, screenshot, howItWorks, features, quickStart, usedOn, footer } = content;
+  const { product, hero, agent, screenshot, howItWorks, features, quickStart, usedOn, footer, analytics } = content;
   return (
     <div id="top">
       <Header product={product} nav={buildNav(content)} />
@@ -31,7 +31,7 @@ export function App({ content }: { content: SiteContent }) {
         {quickStart && <QuickStart section={quickStart} agent={agent} />}
         {usedOn && usedOn.sites.length > 0 && <UsedOn section={usedOn} />}
       </main>
-      <Footer product={product} footer={footer} />
+      <Footer product={product} footer={footer} privacyNote={analytics?.privacyNote} />
     </div>
   );
 }

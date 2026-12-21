@@ -73,8 +73,30 @@ export function renderHead(data: SiteData): string {
     `<meta name="twitter:image" content="${e(social)}" />`,
     `<meta name="twitter:image:alt" content="${e(meta.socialImage.alt)}" />`,
     jsonLdScript(data),
+    ...analyticsTags(data),
   ];
   return tags.join("\n    ");
+}
+
+export const AHREFS_SCRIPT = "https://analytics.ahrefs.com/analytics.js";
+export const CLOUDFLARE_BEACON_SCRIPT = "https://static.cloudflareinsights.com/beacon.min.js";
+
+/**
+ * The third-party analytics tags, in the static HTML so they run without
+ * the app. None unless the loader turned analytics on (SITE_ANALYTICS=on
+ * and a value).
+ */
+export function analyticsTags({ content }: SiteData): string[] {
+  const a = content.analytics;
+  if (!a) return [];
+  // the beacon's attribute is single-quoted, so escape ' as well
+  const attr = (v: string) => escapeHtml(v).replace(/'/g, "&#39;");
+  return [
+    ...(a.ahrefsKey ? [`<script src="${AHREFS_SCRIPT}" data-key="${attr(a.ahrefsKey)}" async></script>`] : []),
+    ...(a.cloudflareBeaconToken
+      ? [`<script defer src="${CLOUDFLARE_BEACON_SCRIPT}" data-cf-beacon='${attr(JSON.stringify({ token: a.cloudflareBeaconToken }))}'></script>`]
+      : []),
+  ];
 }
 
 /**

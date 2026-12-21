@@ -1,5 +1,6 @@
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { ANALYTICS_TEST_DIST, ANALYTICS_TEST_PORT } from "../tools/test-visual/lib.mts";
 
 const siteRoot = path.resolve(import.meta.dirname, "..");
 // keyed by platform: `npm run test:visual` runs darwin (native) and linux
@@ -34,14 +35,25 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } } },
     { name: "mobile", use: { ...devices["Pixel 5"], viewport: { width: 375, height: 812 } } },
   ],
-  webServer: {
-    // serves the dist/ that tools/test-visual.mts builds before every run
-    command: `node tools/serve.mts --port ${PORT}`,
-    cwd: siteRoot,
-    url: `http://127.0.0.1:${PORT}/`,
-    // never reuse: a server left running from another worktree would be
-    // adopted and the suite would screenshot a different build
-    reuseExistingServer: false,
-    timeout: 60_000,
-  },
+  // never reuse a server: one left running from another worktree would
+  // be adopted and the suite would screenshot a different build
+  webServer: [
+    {
+      // serves the dist/ that tools/test-visual.mts builds before every run
+      command: `node tools/serve.mts --port ${PORT}`,
+      cwd: siteRoot,
+      url: `http://127.0.0.1:${PORT}/`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      // the analytics build (npm run build:analytics-test), for
+      // e2e/analytics.spec.ts only
+      command: `node tools/serve.mts --port ${ANALYTICS_TEST_PORT} --dir ${ANALYTICS_TEST_DIST}`,
+      cwd: siteRoot,
+      url: `http://127.0.0.1:${ANALYTICS_TEST_PORT}/`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+  ],
 });

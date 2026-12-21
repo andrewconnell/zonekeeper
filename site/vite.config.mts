@@ -3,11 +3,12 @@ import { join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { loadSite } from "./src/content/load.ts";
+import { analyticsEnv, loadSite } from "./src/content/load.ts";
 import { agentLinks, renderHead } from "./src/generate/head.ts";
 import { MARKERS } from "./src/generate/page.ts";
 
 const root = import.meta.dirname;
+const load = () => loadSite({ root, version: process.env.SITE_VERSION || undefined, analytics: analyticsEnv(process.env) });
 const VIRTUAL_ID = "virtual:site-content";
 const RESOLVED_ID = `\0${VIRTUAL_ID}`;
 
@@ -16,7 +17,10 @@ const RESOLVED_ID = `\0${VIRTUAL_ID}`;
  * content/ by the typed loader, so the browser never parses YAML. Also
  * serves content/images/ at /images/ in dev and copies it into the build.
  * SITE_VERSION overrides the version (the visual tests pin it, so a
- * release does not change every screenshot).
+ * release does not change every screenshot). SITE_ANALYTICS=on turns
+ * analytics on (docs/site.md).
+ * SITE_DIST builds the client somewhere other than dist/, for the
+ * analytics test build.
  */
 function siteContent(): Plugin {
   const imagesDir = join(root, "content", "images");
@@ -26,7 +30,7 @@ function siteContent(): Plugin {
     load(id) {
       if (id !== RESOLVED_ID) return undefined;
       this.addWatchFile(join(root, "content"));
-      const { content } = loadSite({ root, version: process.env.SITE_VERSION || undefined });
+      const { content } = load();
       return `export default ${JSON.stringify(content)};`;
     },
     configureServer(server) {
@@ -50,12 +54,12 @@ function siteContent(): Plugin {
       order: "pre",
       handler(html, ctx) {
         if (!ctx.server) return html;
-        const data = loadSite({ root, version: process.env.SITE_VERSION || undefined });
+        const data = load();
         return html.replace(MARKERS.head, renderHead(data)).replace(MARKERS.body, agentLinks(data));
       },
     },
     generateBundle(options) {
-      if (options.dir?.includes(".build")) return; // the SSR build needs no images
+      if (options.dir?.includes(join(".build", "ssr"))) return; // the SSR build needs no images
       for (const name of readdirSync(imagesDir)) {
         if (name.startsWith(".")) continue;
         this.emitFile({ type: "asset", fileName: `images/${name}`, source: readFileSync(join(imagesDir, name)) });
@@ -67,7 +71,7 @@ function siteContent(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), siteContent()],
   build: {
-    outDir: "dist",
+    outDir: process.env.SITE_DIST || "dist",
     emptyOutDir: true,
     assetsInlineLimit: 0,
   },

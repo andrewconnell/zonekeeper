@@ -79,8 +79,9 @@ The product site in `site/` has its own workflows, none of them required checks 
 | `test-site.yml` | PRs and pushes to `main` that touch `site/`, and by hand | type-check, unit tests and build, then the linux visual snapshots in the Playwright container; by hand with `update_snapshots`, it uploads the changed linux baselines as an artifact |
 | `site-pages.yml` | pushes to `main` that touch `site/`, and by hand | the same unit gate, then a deploy of `site/dist` to GitHub Pages, then `site-agent-checks.yml` |
 | `site-agent-checks.yml` | weekly, by hand, and after each Pages deploy | the IsItAgentReady and afdocs scans of the live site, reported in the job summary |
+| `site-monitor.yml` | daily, and by hand | checks the live page and agent files answer 200, `http://` redirects to `https://`, and the TLS certificate has more than 14 days left; a failure opens or comments on the "Product site check failed" issue, and the next pass closes it |
 
-They are path-filtered, and a required check that never reports leaves a PR pending, so the ruleset does not require them. `site-pages.yml` runs the unit gate again before it deploys.
+`test-site.yml` and `site-pages.yml` are path-filtered, and a required check that never reports leaves a PR pending, so the ruleset does not require them. `site-pages.yml` runs the unit gate again before it deploys.
 
 ## 4. Skip markers
 
@@ -227,6 +228,12 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 1. On npmjs.com, open the `@andrewconnell/zonekeeper` package settings and add a trusted publisher: GitHub Actions, organization or user `andrewconnell`, repository `zonekeeper`, workflow `release-please.yml`, environment `npm-publish`. Under **Allowed actions**, tick **Allow npm publish** and leave **Allow npm dist-tag** unticked. Then, under **Publishing access**, select **Require two-factor authentication and disallow tokens**.
 
 1. Set up GitHub Pages for the product site: choose **GitHub Actions** as the Pages source, verify `andrewconnell.com` at the account level (Settings, Pages, Verified domains), add the `zonekeeper` CNAME to the zone file in andrewconnell/andrewconnell.com, then set the custom domain `zonekeeper.andrewconnell.com` and enable **Enforce HTTPS** once the certificate is issued. The first `site-pages.yml` run creates the `github-pages` environment.
+
+1. Once Cloudflare Web Analytics has the product site, set its token as a repository variable; until then the page carries no beacon ([`site.md`](site.md#analytics)).
+
+   ```bash
+   gh variable set CLOUDFLARE_WEB_ANALYTICS_TOKEN --repo andrewconnell/zonekeeper --body '<token>'
+   ```
 
 1. Confirm the ruleset and the merge settings took effect.
 

@@ -23,7 +23,7 @@ function fence(value: string, language = ""): string {
 export function renderMarkdown({ content, meta }: SiteData): string {
   const abs = (text: string) => absoluteLinks(meta.url, text);
   const url = (href: string) => absolute(meta.url, href);
-  const { product, hero, agent, screenshot, howItWorks, features, quickStart, usedOn, footer } = content;
+  const { product, hero, agent, screenshot, howItWorks, features, quickStart, usedOn, footer, analytics } = content;
   const out: string[] = [];
 
   out.push(`# ${product.name}: ${product.tagline}`);
@@ -91,6 +91,7 @@ export function renderMarkdown({ content, meta }: SiteData): string {
   if (footer.links.length > 0) out.push(footer.links.map((l) => `- ${abs(l)}`).join("\n"));
   const license = footer.licenseUrl ? `[${footer.license} license](${url(footer.licenseUrl)})` : `${footer.license} license`;
   out.push(`Built by [${footer.author.label}](${footer.author.href}). Released under the ${license}.`);
+  if (analytics) out.push(abs(analytics.privacyNote).replace(/\n/g, " "));
 
   return `${out.join("\n\n")}\n`;
 }

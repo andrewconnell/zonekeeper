@@ -1,9 +1,8 @@
 // The page's one event dispatcher. Every tracked action calls
 // trackEvent(name, props), which fans out to the sinks the build turned
 // on: today Ahrefs custom events, sent the way andrewconnell.com's
-// AhrefsSink sends them. Cloudflare Web Analytics takes no custom
-// events. With no sink configured it does nothing, and it never throws:
-// analytics must never break the page.
+// AhrefsSink sends them. With no sink configured it does nothing, and
+// it never throws: analytics must never break the page.
 //
 // Properties are fixed values chosen by the code (a host, a theme),
 // never text a visitor typed.

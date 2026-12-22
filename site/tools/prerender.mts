@@ -39,7 +39,7 @@ async function main(): Promise<void> {
     if (!existsSync(join(dist, file))) throw new Error(`dist/${file} is missing; it belongs in public/`);
   }
   const a = data.content.analytics;
-  const sinks = a ? [a.ahrefsKey && "Ahrefs", a.cloudflareBeaconToken && "Cloudflare"].filter(Boolean).join(", ") : "none";
+  const sinks = a ? "Ahrefs" : "none";
   console.log(`prerendered ${data.meta.url} (${data.content.product.version ?? "no version"}) into ${dist}; analytics: ${sinks}`);
 }
 

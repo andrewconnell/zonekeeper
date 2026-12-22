@@ -31,9 +31,7 @@ export interface SiteContent {
 /** The analytics sinks a production build turned on, and the footer note naming them. */
 export interface Analytics {
   /** Ahrefs Web Analytics data key: the `data-key` of analytics.js. */
-  ahrefsKey?: string;
-  /** Cloudflare Web Analytics site token, the `token` in `data-cf-beacon`. From CLOUDFLARE_WEB_ANALYTICS_TOKEN. */
-  cloudflareBeaconToken?: string;
+  ahrefsKey: string;
   /** One footer sentence naming what is collected. Inline Markdown allowed. */
   privacyNote: string;
 }

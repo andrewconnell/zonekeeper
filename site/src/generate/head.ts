@@ -79,7 +79,6 @@ export function renderHead(data: SiteData): string {
 }
 
 export const AHREFS_SCRIPT = "https://analytics.ahrefs.com/analytics.js";
-export const CLOUDFLARE_BEACON_SCRIPT = "https://static.cloudflareinsights.com/beacon.min.js";
 
 /**
  * The third-party analytics tags, in the static HTML so they run without
@@ -89,14 +88,7 @@ export const CLOUDFLARE_BEACON_SCRIPT = "https://static.cloudflareinsights.com/b
 export function analyticsTags({ content }: SiteData): string[] {
   const a = content.analytics;
   if (!a) return [];
-  // the beacon's attribute is single-quoted, so escape ' as well
-  const attr = (v: string) => escapeHtml(v).replace(/'/g, "&#39;");
-  return [
-    ...(a.ahrefsKey ? [`<script src="${AHREFS_SCRIPT}" data-key="${attr(a.ahrefsKey)}" async></script>`] : []),
-    ...(a.cloudflareBeaconToken
-      ? [`<script defer src="${CLOUDFLARE_BEACON_SCRIPT}" data-cf-beacon='${attr(JSON.stringify({ token: a.cloudflareBeaconToken }))}'></script>`]
-      : []),
-  ];
+  return [`<script src="${AHREFS_SCRIPT}" data-key="${escapeHtml(a.ahrefsKey)}" async></script>`];
 }
 
 /**

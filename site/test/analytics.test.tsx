@@ -114,14 +114,6 @@ describe("startAnalytics", () => {
     expect(sendEvent).toHaveBeenCalledWith("site/open_llms_txt");
     stop();
   });
-
-  it("sends no events with only the Cloudflare beacon, which takes none", () => {
-    const sendEvent = vi.fn();
-    (window as { AhrefsAnalytics?: unknown }).AhrefsAnalytics = { sendEvent };
-    startAnalytics({ cloudflareBeaconToken: "t", privacyNote: "n" })();
-    trackEvent("site/open_llms_txt");
-    expect(sendEvent).not.toHaveBeenCalled();
-  });
 });
 
 describe("events wired to the page", () => {

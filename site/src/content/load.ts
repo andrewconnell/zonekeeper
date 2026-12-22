@@ -45,22 +45,12 @@ export interface LoadOptions {
 export interface AnalyticsEnv {
   /** SITE_ANALYTICS=on. Off, the page carries no analytics whatever site.yml says. */
   on: boolean;
-  /**
-   * CLOUDFLARE_WEB_ANALYTICS_TOKEN, the Cloudflare Web Analytics token. From the
-   * env, never a file: it is 32 hex characters, which the no-zone-ids
-   * guard rejects in any tracked file. Empty or unset means no beacon.
-   */
-  cloudflareBeaconToken?: string | undefined;
 }
 
-/** Reads SITE_ANALYTICS and CLOUDFLARE_WEB_ANALYTICS_TOKEN. Only the exact value "on" turns analytics on. */
+/** Reads SITE_ANALYTICS. Only the exact value "on" turns analytics on. */
 export function analyticsEnv(env: Record<string, string | undefined>): AnalyticsEnv {
-  const token = env.CLOUDFLARE_WEB_ANALYTICS_TOKEN?.trim();
-  return { on: env.SITE_ANALYTICS?.trim() === "on", ...(token ? { cloudflareBeaconToken: token } : {}) };
+  return { on: env.SITE_ANALYTICS?.trim() === "on" };
 }
-
-/** The shape of a Cloudflare Web Analytics token. */
-export const CF_BEACON_TOKEN = /^[0-9a-f]{32}$/;
 
 type Obj = Record<string, unknown>;
 
@@ -189,18 +179,10 @@ const ANALYTICS_KEYS = ["ahrefsKey", "privacyNote"] as const;
 /**
  * Validates the optional `analytics` block on every build, so a bad value
  * fails a pull request rather than only the deploy, and returns the sinks
- * this build turns on: none unless `env.on`, and only those with a value.
+ * this build turns on: none unless `env.on` and the Ahrefs key has a value.
  */
 function loadAnalytics(r: Reader, value: unknown, env: AnalyticsEnv | undefined): Analytics | undefined {
-  const cloudflareBeaconToken = env?.on ? env.cloudflareBeaconToken : undefined;
-  if (cloudflareBeaconToken !== undefined && !CF_BEACON_TOKEN.test(cloudflareBeaconToken)) {
-    throw new ContentError("CLOUDFLARE_WEB_ANALYTICS_TOKEN must be a Cloudflare Web Analytics token: 32 lowercase hex characters");
-  }
-  if (value === undefined || value === null) {
-    // the footer note lives in the block, and the page must never run analytics it does not name
-    if (cloudflareBeaconToken !== undefined) r.fail("analytics", "is missing, but CLOUDFLARE_WEB_ANALYTICS_TOKEN is set; add the block and its privacyNote");
-    return undefined;
-  }
+  if (value === undefined || value === null) return undefined;
   const o = r.obj(value, "analytics", ANALYTICS_KEYS);
   // empty means "not set yet", so the file can list every key
   const token = (key: (typeof ANALYTICS_KEYS)[number], pattern: RegExp, shape: string): string | undefined => {
@@ -211,12 +193,8 @@ function loadAnalytics(r: Reader, value: unknown, env: AnalyticsEnv | undefined)
   };
   const ahrefsKey = token("ahrefsKey", /^[A-Za-z0-9+/=_-]{8,128}$/, "an Ahrefs data key (letters, digits, + / = _ -)");
   const privacyNote = r.str(o, "privacyNote", "analytics");
-  if (!env?.on || (!ahrefsKey && !cloudflareBeaconToken)) return undefined;
-  return {
-    ...(ahrefsKey ? { ahrefsKey } : {}),
-    ...(cloudflareBeaconToken ? { cloudflareBeaconToken } : {}),
-    privacyNote,
-  };
+  if (!env?.on || !ahrefsKey) return undefined;
+  return { ahrefsKey, privacyNote };
 }
 
 export function loadSite({ root, version: versionOverride, analytics: analyticsOptions }: LoadOptions): SiteData {

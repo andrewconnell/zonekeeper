@@ -36,11 +36,10 @@ async function storageKeys(page: Page): Promise<{ local: string[]; session: stri
   return page.evaluate(() => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage) }));
 }
 
-test("emits the Ahrefs tag and the footer note, and no Cloudflare beacon without a token", async ({ page, context }) => {
+test("emits the Ahrefs tag and the footer note", async ({ page, context }) => {
   await stubAnalytics(context);
   await openPage(page, "light");
   await expect(page.locator('script[src="https://analytics.ahrefs.com/analytics.js"]')).toHaveAttribute("data-key", "aDWE4nl0R5UehB//S89OJA");
-  await expect(page.locator("script[data-cf-beacon]")).toHaveCount(0);
   await expect(page.locator("footer")).toContainText("counts visits without cookies");
 });
 

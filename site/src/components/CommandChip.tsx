@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
+import type { EventName } from "../lib/analytics";
 import { CopyButton } from "./CopyButton";
 
 export interface CommandTab {
@@ -9,6 +10,8 @@ export interface CommandTab {
   kind: "command" | "prompt";
   /** Copy button label for screen readers. */
   copyLabel: string;
+  /** The analytics event a successful copy sends. */
+  event?: EventName;
 }
 
 function Chip({ tab }: { tab: CommandTab }) {
@@ -16,7 +19,7 @@ function Chip({ tab }: { tab: CommandTab }) {
   return (
     <div className="flex items-start rounded-xl border border-border-strong bg-card py-1 pr-1 pl-4 text-left">
       {isCommand && (
-        <span aria-hidden="true" className="mt-2 mr-3 shrink-0 font-mono text-sm leading-6 text-muted select-none">
+        <span aria-hidden="true" data-markdown-ignore="" className="mt-2 mr-3 shrink-0 font-mono text-sm leading-6 text-muted select-none">
           $
         </span>
       )}
@@ -29,7 +32,7 @@ function Chip({ tab }: { tab: CommandTab }) {
       >
         {tab.value}
       </code>
-      <CopyButton value={tab.value} label={tab.copyLabel} className="ml-2" />
+      <CopyButton value={tab.value} label={tab.copyLabel} event={tab.event} className="ml-2" />
     </div>
   );
 }

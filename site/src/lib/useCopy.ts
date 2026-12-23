@@ -20,17 +20,20 @@ async function writeClipboard(text: string): Promise<void> {
 
 export type CopyState = "idle" | "copied" | "failed";
 
-/** Copies text and reports the result for 2 seconds. */
-export function useCopy(resetAfterMs = 2000): { state: CopyState; copy: (text: string) => void } {
+/** Copies text and reports the result for 2 seconds. `onCopied` runs only when the copy worked. */
+export function useCopy(resetAfterMs = 2000): { state: CopyState; copy: (text: string, onCopied?: () => void) => void } {
   const [state, setState] = useState<CopyState>("idle");
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const copy = useCallback(
-    (text: string) => {
+    (text: string, onCopied?: () => void) => {
       writeClipboard(text)
-        .then(() => setState("copied"))
+        .then(() => {
+          setState("copied");
+          onCopied?.();
+        })
         .catch(() => setState("failed"))
         .finally(() => {
           window.clearTimeout(timer.current);

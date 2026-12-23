@@ -31,8 +31,8 @@ export function Hero({ product, hero, agent }: HeroProps) {
   const [primary, ...secondary] = hero.actions;
   const tabs: CommandTab[] = [];
   if (hero.installCommand)
-    tabs.push({ label: "Terminal", value: hero.installCommand, kind: "command", copyLabel: "Copy install command" });
-  if (agent) tabs.push({ label: "Agent", value: agent.prompt, kind: "prompt", copyLabel: "Copy agent prompt" });
+    tabs.push({ label: "Terminal", value: hero.installCommand, kind: "command", copyLabel: "Copy install command", event: "site/copy_install_command" });
+  if (agent) tabs.push({ label: "Agent", value: agent.prompt, kind: "prompt", copyLabel: "Copy agent prompt", event: "site/copy_agent_prompt" });
 
   return (
     <section aria-labelledby="hero-title" className="pt-16 pb-12 sm:pt-24 sm:pb-16">
@@ -51,6 +51,8 @@ export function Hero({ product, hero, agent }: HeroProps) {
 
         <h1 id="hero-title" className="max-w-4xl">
           <span className="block text-lg font-semibold text-muted sm:text-xl">{product.name}</span>
+          {/* read as "Name: tagline" by screen readers and converters, not "NameTagline" */}
+          <span className="sr-only">: </span>
           <span className="mt-3 block text-[40px] leading-[1.05] font-semibold tracking-[-0.035em] text-balance sm:text-6xl lg:text-7xl">
             <KeepHyphenatedWords text={product.tagline} />
           </span>
@@ -60,7 +62,8 @@ export function Hero({ product, hero, agent }: HeroProps) {
           <InlineText text={product.description} />
         </p>
 
-        <div className="mt-9 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:items-center">
+        {/* buttons are navigation chrome: index.md lists the same links */}
+        <div data-markdown-ignore="" className="mt-9 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:items-center">
           <ButtonLink link={primary} trailingIcon="arrow-right" />
           {secondary.map((action) => (
             <ButtonLink key={action.href} link={action} variant="secondary" icon={action.icon} />

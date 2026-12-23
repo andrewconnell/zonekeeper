@@ -2,13 +2,13 @@
 
 > Import a live Cloudflare zone into a YAML file with every record protected, add the Zonekeeper GitHub Action, store its two tokens as GitHub secrets, and open a pull request whose plan reads "No managed changes". Then hand the pull request back to the human to review and merge. Nothing in this runbook writes to DNS.
 
-- [Product site]({{url}}): what Zonekeeper is, in one page. A markdown copy is at [{{url}}index.md]({{url}}index.md).
+- [Product site]({{url}}index.md): what Zonekeeper is, in one page, as markdown.
 - [Setup guide for humans]({{repo}}#quick-start): the same steps, written for a person at a terminal.
 - [Zonekeeper source]({{repo}}): the CLI, the GitHub Action, and the README.
 - [Zone file reference]({{repo}}/blob/main/docs/zone-file-reference.md): every key a zone file accepts.
 - [Security model]({{repo}}/blob/main/docs/security-model.md): which job holds which token, and the fingerprint check.
 - [Recipes]({{repo}}/blob/main/docs/recipes.md): hand records over, delete a record, mail and DNS-AID records, rollback.
-- [npm package]({{npm}}): `@andrewconnell/zonekeeper`.
+- npm package: `@andrewconnell/zonekeeper` (`npm view @andrewconnell/zonekeeper` shows the published versions).
 
 ## Agree on scope
 

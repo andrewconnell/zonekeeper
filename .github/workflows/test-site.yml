@@ -115,6 +115,12 @@ jobs:
           SITE_VERSION: v0.0.0
         run: npm run build
 
+      # the page as the Pages deploy builds it, with analytics on, into
+      # .build/analytics-dist for e2e/analytics.spec.ts; no screenshot is
+      # taken from it
+      - name: 🏗️  Build with analytics
+        run: npm run build:analytics-test
+
       - name: 🧪  Run visual regression tests
         env:
           # null on a push or PR, so compare rather than pass it through

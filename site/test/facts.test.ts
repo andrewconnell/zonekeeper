@@ -96,8 +96,7 @@ describe("llms.txt", () => {
     for (const [, href] of llms.matchAll(/\]\(([^)]+)\)/g)) expect(href).toMatch(/^https:\/\//);
   });
 
-  it("points back at the site and its markdown copy", () => {
-    expect(llms).toContain(`(${meta.url})`);
+  it("points back at the site through its markdown copy", () => {
     expect(llms).toContain(`(${meta.url}index.md)`);
   });
 

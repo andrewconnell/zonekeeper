@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { trackEvent } from "./analytics";
 
 export type Theme = "light" | "dark";
 
@@ -66,6 +67,7 @@ export function useTheme(): { theme: Theme; toggle: () => void } {
       // Storage can be unavailable (private mode, sandboxed frames). The toggle still works for this visit.
     }
     setTheme(next);
+    trackEvent("site/theme_toggle", { theme: next });
   }, []);
 
   return { theme, toggle };

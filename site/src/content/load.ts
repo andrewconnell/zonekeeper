@@ -16,6 +16,7 @@ import { ContentError, parseBlocks, parseFrontMatter, parseSteps } from "./parse
 import {
   ICON_NAMES,
   type AgentRunbook,
+  type Analytics,
   type FeaturesSection,
   type HeroAction,
   type HowItWorksSection,
@@ -36,6 +37,19 @@ export interface LoadOptions {
   root: string;
   /** Replaces the version read from `product.versionFrom`, such as "v0.0.0" for stable screenshots. */
   version?: string | undefined;
+  /** Whether this build emits analytics. See `analyticsEnv`. */
+  analytics?: AnalyticsEnv | undefined;
+}
+
+/** The build environment's part in analytics. */
+export interface AnalyticsEnv {
+  /** SITE_ANALYTICS=on. Off, the page carries no analytics whatever site.yml says. */
+  on: boolean;
+}
+
+/** Reads SITE_ANALYTICS. Only the exact value "on" turns analytics on. */
+export function analyticsEnv(env: Record<string, string | undefined>): AnalyticsEnv {
+  return { on: env.SITE_ANALYTICS?.trim() === "on" };
 }
 
 type Obj = Record<string, unknown>;
@@ -160,7 +174,30 @@ function intro(r: Reader, o: Obj) {
   return { title: r.str(o, "title", ""), ...(navLabel ? { navLabel } : {}), ...(text ? { intro: text } : {}) };
 }
 
-export function loadSite({ root, version: versionOverride }: LoadOptions): SiteData {
+const ANALYTICS_KEYS = ["ahrefsKey", "privacyNote"] as const;
+
+/**
+ * Validates the optional `analytics` block on every build, so a bad value
+ * fails a pull request rather than only the deploy, and returns the sinks
+ * this build turns on: none unless `env.on` and the Ahrefs key has a value.
+ */
+function loadAnalytics(r: Reader, value: unknown, env: AnalyticsEnv | undefined): Analytics | undefined {
+  if (value === undefined || value === null) return undefined;
+  const o = r.obj(value, "analytics", ANALYTICS_KEYS);
+  // empty means "not set yet", so the file can list every key
+  const token = (key: (typeof ANALYTICS_KEYS)[number], pattern: RegExp, shape: string): string | undefined => {
+    const v = o[key];
+    if (v === undefined || v === null || v === "") return undefined;
+    if (typeof v !== "string" || !pattern.test(v)) r.fail(`analytics.${key}`, `must be ${shape}`);
+    return v;
+  };
+  const ahrefsKey = token("ahrefsKey", /^[A-Za-z0-9+/=_-]{8,128}$/, "an Ahrefs data key (letters, digits, + / = _ -)");
+  const privacyNote = r.str(o, "privacyNote", "analytics");
+  if (!env?.on || !ahrefsKey) return undefined;
+  return { ahrefsKey, privacyNote };
+}
+
+export function loadSite({ root, version: versionOverride, analytics: analyticsOptions }: LoadOptions): SiteData {
   const file = "content/site.yml";
   const path = join(root, file);
   if (!existsSync(path)) throw new ContentError(`${file}: not found in ${root}`);
@@ -195,6 +232,7 @@ export function loadSite({ root, version: versionOverride }: LoadOptions): SiteD
     "screenshot",
     "usedOn",
     "footer",
+    "analytics",
   ]);
   const url = r.url(top0, "url", "");
   if (!url.endsWith("/")) r.fail("url", "must end with /");
@@ -263,6 +301,8 @@ export function loadSite({ root, version: versionOverride }: LoadOptions): SiteD
     screenshot = { image: image(r, root, o.image, "screenshot.image"), ...(caption ? { caption } : {}) };
   }
 
+  const analytics = loadAnalytics(r, top.analytics, analyticsOptions);
+
   const content: SiteContent = {
     product: {
       name: r.str(product1, "name", "product"),
@@ -287,6 +327,7 @@ export function loadSite({ root, version: versionOverride }: LoadOptions): SiteD
       license: license.label,
       licenseUrl: license.href,
     },
+    ...(analytics ? { analytics } : {}),
   };
 
   const theme = r.obj(top.themeColor, "themeColor", ["light", "dark"]);

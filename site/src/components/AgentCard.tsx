@@ -20,7 +20,7 @@ export function AgentCard({ agent }: { agent: AgentRunbook }) {
       </p>
       <div className="mt-4 flex items-start rounded-xl border border-border-subtle bg-chip py-1 pr-1 pl-3.5">
         <p className="min-w-0 flex-1 py-2 font-mono text-[13px] leading-relaxed wrap-anywhere">{agent.prompt}</p>
-        <CopyButton value={agent.prompt} label="Copy agent prompt" className="ml-1" />
+        <CopyButton value={agent.prompt} label="Copy agent prompt" event="site/copy_agent_prompt" className="ml-1" />
       </div>
       <a
         href={agent.runbook.href}

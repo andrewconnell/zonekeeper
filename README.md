@@ -4,6 +4,8 @@ Cautious DNS-as-code for Cloudflare: a GitHub Action and CLI that cannot change 
 
 Keep each zone as a YAML file in your repository. A pull request shows the exact plan as a comment, and the merge applies only that reviewed plan. Zonekeeper starts with every record protected, never deletes a record you did not mark for deletion, and runs only in your own GitHub Actions and on your machine. It is for people who run DNS on Cloudflare and do not want a tool to touch the records that carry their mail until they say so.
 
+The product site is at [zonekeeper.andrewconnell.com](https://zonekeeper.andrewconnell.com/). To have an agent set Zonekeeper up for you, point it at the site's [agent runbook (llms.txt)](https://zonekeeper.andrewconnell.com/llms.txt).
+
 ![A Zonekeeper plan comment on a pull request: three managed changes for example.com (an update, a create and a delete), one undeclared record that will not be touched, and the plan's fingerprint](docs/images/plan-comment.png)
 
 ## Quick start

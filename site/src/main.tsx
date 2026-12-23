@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import content from "virtual:site-content";
 import { App } from "./App";
+import { startAnalytics } from "./lib/analytics";
 import "./index.css";
 
 const root = document.getElementById("root");
@@ -21,3 +22,6 @@ const app = (
 // The dev server sends an empty #root, so React renders from scratch.
 if (root.firstElementChild) hydrateRoot(root, app);
 else createRoot(root).render(app);
+
+// a no-op unless the build turned analytics on (SITE_ANALYTICS=on)
+startAnalytics(content.analytics);

@@ -73,8 +73,22 @@ export function renderHead(data: SiteData): string {
     `<meta name="twitter:image" content="${e(social)}" />`,
     `<meta name="twitter:image:alt" content="${e(meta.socialImage.alt)}" />`,
     jsonLdScript(data),
+    ...analyticsTags(data),
   ];
   return tags.join("\n    ");
+}
+
+export const AHREFS_SCRIPT = "https://analytics.ahrefs.com/analytics.js";
+
+/**
+ * The third-party analytics tags, in the static HTML so they run without
+ * the app. None unless the loader turned analytics on (SITE_ANALYTICS=on
+ * and a value).
+ */
+export function analyticsTags({ content }: SiteData): string[] {
+  const a = content.analytics;
+  if (!a) return [];
+  return [`<script src="${AHREFS_SCRIPT}" data-key="${escapeHtml(a.ahrefsKey)}" async></script>`];
 }
 
 /**

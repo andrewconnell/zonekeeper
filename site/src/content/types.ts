@@ -20,6 +20,20 @@ export interface SiteContent {
   quickStart?: QuickStartSection;
   usedOn?: UsedOnSection;
   footer: Footer;
+  /**
+   * The analytics the page loads. Set only when the build runs with
+   * SITE_ANALYTICS=on and at least one sink has a value, so a normal
+   * build, the tests and the visual baselines carry no analytics at all.
+   */
+  analytics?: Analytics;
+}
+
+/** The analytics sinks a production build turned on, and the footer note naming them. */
+export interface Analytics {
+  /** Ahrefs Web Analytics data key: the `data-key` of analytics.js. */
+  ahrefsKey: string;
+  /** One footer sentence naming what is collected. Inline Markdown allowed. */
+  privacyNote: string;
 }
 
 export interface Product {

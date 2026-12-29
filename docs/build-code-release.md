@@ -229,6 +229,16 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 
 1. Set up GitHub Pages for the product site: choose **GitHub Actions** as the Pages source, verify `andrewconnell.com` at the account level (Settings, Pages, Verified domains), add the `zonekeeper` CNAME to the zone file in andrewconnell/andrewconnell.com, then set the custom domain `zonekeeper.andrewconnell.com` and enable **Enforce HTTPS** once the certificate is issued. The first `site-pages.yml` run creates the `github-pages` environment.
 
+1. Set the site's analytics ids as repository variables. Each is optional, and an unset one leaves its system off ([`site.md`](site.md#when-the-page-carries-analytics)).
+
+   ```bash
+   gh variable set AHREFS_ANALYTICS_ID --repo $REPO --body '<data-key>'
+   gh variable set AZURE_APPINSIGHTS_CONNECTION_STRING --repo $REPO --body '<connection-string>'
+   gh variable set CLOUDFLARE_WEB_ANALYTICS_TOKEN --repo $REPO --body '<token>'
+   gh variable set GOOGLE_ANALYTICS_ID --repo $REPO --body '<measurement-id>'
+   gh variable set MICROSOFT_CLARITY_ID --repo $REPO --body '<project-id>'
+   ```
+
 1. Confirm the ruleset and the merge settings took effect.
 
    ```bash

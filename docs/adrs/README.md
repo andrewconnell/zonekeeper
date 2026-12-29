@@ -24,6 +24,12 @@ Architecture decisions for Zonekeeper. Use the [template](0000-adr-template.md) 
 | [0006](0006-tests-gate-prs.md) | Tests gate every pull request | Accepted | `test-package.yml`, Node 22 and 24, coverage, `package-tests`, required checks |
 | [0013](0013-releases-publish-to-npm-by-trusted-publishing.md) | Releases publish to npm by trusted publishing, on the next dist-tag until v1 | Accepted | `publish-npm`, OIDC, `--provenance`, `npm-publish` environment, `next` dist-tag, floating `v0`/`v1` tag, no `dist/action` in the package |
 
+## Product site
+
+| ADR | Title | Status | Keywords |
+| --- | --- | --- | --- |
+| [0014](0014-the-site-uses-the-shared-consent-script.md) | The product site uses andrewconnell.com's shared consent script | Accepted | cookie banner, `consent.js`, GA4, Clarity, App Insights, repository variables, `SITE_ANALYTICS`, forks |
+
 ## Conventions
 
 | ADR | Title | Status | Keywords |

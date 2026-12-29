@@ -1,5 +1,7 @@
 # zonekeeper
 
+[![@andrewconnell/zonekeeper on npm](https://img.shields.io/npm/v/@andrewconnell/zonekeeper?logo=npm&label=zonekeeper&color=0E1F43)](https://www.npmjs.com/package/@andrewconnell/zonekeeper)
+
 Cautious DNS-as-code for Cloudflare: a GitHub Action and CLI that cannot change a record you have not handed it.
 
 Keep each zone as a YAML file in your repository. A pull request shows the exact plan as a comment, and the merge applies only that reviewed plan. Zonekeeper starts with every record protected, never deletes a record you did not mark for deletion, and runs only in your own GitHub Actions and on your machine. It is for people who run DNS on Cloudflare and do not want a tool to touch the records that carry their mail until they say so.

@@ -161,7 +161,7 @@ node site/tools/monitor.mts https://example.com/
 
 The deployed page uses the same analytics systems as `andrewconnell.com`, under the same rules:
 
-| System | Needs consent | How the page loads it | Repository variable |
+| System | Follows the cookie choice | How the page loads it | Repository variable |
 | --- | --- | --- | --- |
 | Ahrefs Web Analytics | no, it stores nothing on the device | its tag in the static HTML | `AHREFS_ANALYTICS_ID` |
 | Cloudflare Web Analytics | no, it stores nothing on the device | its tag in the static HTML | `CLOUDFLARE_WEB_ANALYTICS_TOKEN` |
@@ -173,8 +173,10 @@ The deployed page uses the same analytics systems as `andrewconnell.com`, under 
 
 One script, `https://www.andrewconnell.com/shared/v1/consent.js`, handles consent (ADR [0014](adrs/0014-the-site-uses-the-shared-consent-script.md)). It shows the banner and the preferences, and loads Google Analytics 4, Clarity and Application Insights to match the visitor's choice. A choice made on any `andrewconnell.com` site counts on all of them.
 
-- Visitors in the EU, EEA or UK, or whose region is unknown, see the banner until they choose. Nobody else does.
-- After a no, Google Analytics 4 and Clarity do not load, and Application Insights sets no cookies.
+- Analytics are on until the visitor says no. Before a choice, in every region, Google Analytics 4 and Clarity run and Application Insights sets its cookies, also while the banner shows.
+- Visitors in the EU, EEA or UK, or whose region is unknown, see the banner until they choose. Elsewhere, the footer's Cookie Preferences link offers the same choice.
+- A no turns Google Analytics 4 and Clarity off at once, and from the next page load they do not load and Application Insights sets no cookies.
+- A reader signed in to `andrewconnell.com` whose account holds a newer yes than this device's no is asked again, in any region.
 - The script runs only on `andrewconnell.com` sites it lists, so it does nothing in a local preview.
 - When it cannot load, the systems it runs stay off, and the rest of the page is unaffected.
 

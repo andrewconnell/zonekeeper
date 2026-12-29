@@ -69,6 +69,7 @@ Positive Impacts:
 Trade-Offs:
 
 - The site now sets cookies, and visitors in some regions see a banner.
+- Analytics are on until a visitor says no, in every region, as on `www`.
 - The browser tests load the live script, so they need a network and can fail without a change here.
 
 Risks & Mitigations:

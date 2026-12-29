@@ -67,6 +67,8 @@ describe("the analytics a build turns on", () => {
     ["AZURE_APPINSIGHTS_CONNECTION_STRING", "xxx"],
     ["AZURE_APPINSIGHTS_CONNECTION_STRING", "InstrumentationKey=xxx;IngestionEndpoint=https://ingest.example.com/"],
     ["AZURE_APPINSIGHTS_CONNECTION_STRING", "InstrumentationKey=11111111-1111-1111-1111-111111111111"],
+    // the consent script matches the key's name by case, and would drop this one silently
+    ["AZURE_APPINSIGHTS_CONNECTION_STRING", "instrumentationkey=11111111-1111-1111-1111-111111111111;ingestionendpoint=https://ingest.example.com/"],
     ["CLOUDFLARE_WEB_ANALYTICS_TOKEN", "not-hex"],
     ["GOOGLE_ANALYTICS_ID", "UA-1234-1"],
     ["GOOGLE_ANALYTICS_ID", "G-test"],
@@ -75,6 +77,11 @@ describe("the analytics a build turns on", () => {
     expect(() => load({ ...ALL, [name]: value })).toThrow(ContentError);
     expect(() => load({ ...ALL, [name]: value })).toThrow(new RegExp(`^${name} must be `));
   });
+});
+
+it("accepts a connection string with the parts Azure adds", () => {
+  const full = "InstrumentationKey=ABCDEF01-1111-1111-1111-111111111111;IngestionEndpoint=https://ingest.example.com/;LiveEndpoint=https://live.example.com/;ApplicationId=22222222-2222-2222-2222-222222222222";
+  expect(load({ AZURE_APPINSIGHTS_CONNECTION_STRING: full })?.appInsights?.connectionString).toBe(full);
 });
 
 describe("the analytics block in site.yml", () => {

@@ -52,7 +52,7 @@ export interface LoadOptions {
 const ANALYTICS_IDS = {
   AHREFS_ANALYTICS_ID: [/^[A-Za-z0-9+/=_-]{8,128}$/, "an Ahrefs data key (letters, digits, + / = _ -)"],
   AZURE_APPINSIGHTS_CONNECTION_STRING: [
-    /^InstrumentationKey=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12};(\S*;)?IngestionEndpoint=https:\/\/\S+$/i,
+    /^InstrumentationKey=[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12};(\S*;)?IngestionEndpoint=https:\/\/\S+$/,
     "an App Insights connection string (InstrumentationKey=<guid>;IngestionEndpoint=https://...)",
   ],
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: [/^[0-9a-f]{32}$/, "a Cloudflare Web Analytics token (32 lowercase hex characters)"],

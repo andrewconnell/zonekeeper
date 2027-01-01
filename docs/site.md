@@ -15,7 +15,7 @@ The one-page product site at `zonekeeper.andrewconnell.com` lives in [`site/`](.
 | `site/src/components/` | One React component per section. No product text lives here. |
 | `site/src/generate/` | The head tags (the analytics tags among them), JSON-LD, `index.md`, `robots.txt` and `sitemap.xml` generators. |
 | `site/src/lib/` | Browser code: the theme, copying, and the analytics event dispatcher (`analytics.ts`). |
-| `site/tools/` | Node tooling: `prerender.mts`, `serve.mts`, `social-image.mts`, `test-visual.mts`, `build-analytics-test.mts`, and `monitor.mts`, the live-site monitor. |
+| `site/tools/` | Node tooling: `prerender.mts`, `serve.mts`, `social-image.mts`, `test-visual.mts`, and `build-analytics-test.mts`. |
 | `site/test/` | Vitest tests. `facts.test.ts` checks the site's claims against this repository. |
 | `site/e2e/` | Playwright specs and the visual baselines. |
 | `site/scripts/` | The agent-readiness and agent-docs scans the scheduled workflow runs. |
@@ -136,7 +136,7 @@ echo | openssl s_client -connect andrewconnell.github.io:443 \
 
 ## CI, deploy and scans
 
-The product site in `site/` is its own npm package, built to `site/dist/` and published to GitHub Pages. Visitors reach it at `https://zonekeeper.andrewconnell.com/` through Cloudflare ([How the site is served](#how-the-site-is-served)). Four workflows test it, deploy it, scan it and watch it. None of them is a required check, and none of them cuts a release: `release-please-config.json` excludes `site`.
+The product site in `site/` is its own npm package, built to `site/dist/` and published to GitHub Pages. Visitors reach it at `https://zonekeeper.andrewconnell.com/` through Cloudflare ([How the site is served](#how-the-site-is-served)). Three workflows test it, deploy it and scan it. None of them is a required check, and none of them cuts a release: `release-please-config.json` excludes `site`.
 
 ### Workflows
 
@@ -145,7 +145,6 @@ The product site in `site/` is its own npm package, built to `site/dist/` and pu
 | `test-site.yml` | PRs and pushes to `main` that touch `site/`, the root `package.json` (a release changes the version the page shows) or the workflow, and by hand | `unit`: `npm ci`, `typecheck`, `test` and `build` in `site/` on Node 24. `visual`: builds, runs `build:analytics-test`, then `npm run test:visual:linux -- --no-build` in the official Playwright container. |
 | `site-pages.yml` | pushes to `main` that touch `site/`, the root `package.json` (a release changes the version the page shows) or the workflow, and by hand | `build`: the same unit gate, then builds with `SITE_ANALYTICS=on` and the analytics ids, and uploads `site/dist` as the Pages artifact. `deploy`: publishes it to the `github-pages` environment. `agent-checks`: calls `site-agent-checks.yml` against the live site. |
 | `site-agent-checks.yml` | Mondays 14:00 UTC, by hand (input `url`), and from `site-pages.yml` after each deploy | `readiness`: the IsItAgentReady scan. `afdocs`: the afdocs scan. Each writes its markdown report to the job summary and uploads its raw JSON as an artifact. |
-| `site-monitor.yml` | daily 13:17 UTC, and by hand | `check`: runs `site/tools/monitor.mts --issue` against the live site ([Site monitor](#site-monitor)). |
 
 `test-site.yml` is path-filtered, so it is not a required check: a required check that never reports leaves every PR that does not touch `site/` pending. `site-pages.yml` runs the unit gate again before it deploys, so an untested site never reaches Pages.
 
@@ -189,24 +188,6 @@ npm --prefix site run verify:agent-docs -- https://zonekeeper.andrewconnell.com/
 A failing check is a finding in the report, not a failed run. A scan fails only when its scanner returns no usable JSON.
 
 The report and page-list tests are `site/scripts/**/*.test.mts` on `node --test`. The root `npm run test:scripts` runs them, and `npm run typecheck:scripts` type-checks them, so `test-scripts.yml` covers them on every PR. Upgrading afdocs is a deliberate change: `agent-docs/report.jq` reads its JSON shape.
-
-### Site monitor
-
-`site-monitor.yml` runs `site/tools/monitor.mts` once a day. It checks that:
-
-- `/`, `llms.txt`, `index.md`, `robots.txt` and `sitemap.xml` each answer 200 directly, not through a redirect
-- the page has the headers that the shared Worker adds, and answers with markdown when the request asks for it ([How the site is served](#how-the-site-is-served)). A site on another domain skips these two
-- `http://` answers with a redirect to the same host on `https://`
-- the certificate is trusted and expires more than 14 days out. Visitors get Cloudflare's certificate, not the one that GitHub Pages issues
-
-Each check gets three attempts, 10 seconds apart. The report goes to the job summary. A failure fails the run and opens an issue titled "Product site check failed", labeled `type:bug`, or comments on the open one; the next passing run closes it with a comment. The job alone gets `issues: write`, and the workflow keeps `contents: read`.
-
-The script needs Node 24 and nothing else, so it runs straight from the checkout. Its logic is in `site/tools/monitor/lib.mts`, tested by `site/test/monitor.test.ts` under `npm test`. Run it by hand, without touching the issue:
-
-```bash
-node site/tools/monitor.mts                     # the live site
-node site/tools/monitor.mts https://example.com/
-```
 
 ## Analytics
 
@@ -276,5 +257,5 @@ These steps are for a site on a subdomain of `andrewconnell.com`. On any other d
 1. Replace `content/`: `site.yml`, the section files, `llms.txt` and the images. Point `product.versionFrom` at the project's `package.json`, or set `product.version`.
 1. Replace `test/facts.test.ts` with checks against the new project's README and code, or delete it.
 1. Run `npm run social-image`, `npm test`, and `npm run test:visual:update`, then review the new baselines.
-1. Copy the workflows that build, test, deploy and monitor the site, and point the DNS name at GitHub Pages. The monitor looks for the shared Worker's headers only on an `andrewconnell.com` name. Change `DEFAULT_URL` in `tools/monitor/lib.mts`.
+1. Copy the workflows that build, test and deploy the site, and point the DNS name at GitHub Pages.
 1. Replace or remove the `analytics` block in `site.yml` ([Add analytics to another project's site](#add-analytics-to-another-projects-site)). With no ids set, the site carries no analytics.

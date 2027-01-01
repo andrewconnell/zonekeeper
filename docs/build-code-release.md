@@ -77,8 +77,10 @@ The product site in `site/` has its own workflows, none of them required checks 
 | Workflow | Runs on | What it runs |
 | --- | --- | --- |
 | `test-site.yml` | PRs and pushes to `main` that touch `site/`, and by hand | type-check, unit tests and build, then the linux visual snapshots in the Playwright container; by hand with `update_snapshots`, it uploads the changed linux baselines as an artifact |
-| `site-pages.yml` | pushes to `main` that touch `site/`, and by hand | the same unit gate, then a deploy of `site/dist` to GitHub Pages, then `site-agent-checks.yml` |
-| `site-agent-checks.yml` | weekly, by hand, and after each Pages deploy | the IsItAgentReady and afdocs scans of the live site, reported in the job summary |
+| `site-pages.yml` | pushes to `main` that touch `site/`, and by hand | the same unit gate, then a deploy of `site/dist` to GitHub Pages, then, after a push, `site-scan-rollcall.yml` |
+| `site-scan-monthly.yml` | monthly, and by hand | calls the two scans below at the same time |
+| `site-scan-scanners.yml` | by hand, and from `site-scan-monthly.yml` | the scan of the live site with Agentic Rollcall and the three scanners that others make, reported in the job summary |
+| `site-scan-rollcall.yml` | by hand, from `site-scan-monthly.yml`, and after a push deploys the site | the same with Rollcall's own scanner |
 
 `test-site.yml` and `site-pages.yml` are path-filtered, and a required check that never reports leaves a PR pending, so the ruleset does not require them. `site-pages.yml` runs the unit gate again before it deploys.
 

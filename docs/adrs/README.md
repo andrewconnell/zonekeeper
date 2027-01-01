@@ -29,6 +29,7 @@ Architecture decisions for Zonekeeper. Use the [template](0000-adr-template.md) 
 | ADR | Title | Status | Keywords |
 | --- | --- | --- | --- |
 | [0014](0014-the-site-uses-the-shared-consent-script.md) | The product site uses andrewconnell.com's shared consent script | Accepted | cookie banner, on until a no, `consent.js`, GA4, Clarity, App Insights, repository variables, `SITE_ANALYTICS`, forks |
+| [0015](0015-response-headers-come-from-a-shared-worker.md) | The product site's response headers come from a shared Worker | Accepted | GitHub Pages, Cloudflare, content policy, nonce, markdown on request, `Accept`, rollback, certificate |
 
 ## Conventions
 

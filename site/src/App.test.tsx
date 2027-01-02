@@ -15,16 +15,22 @@ const minimal: SiteContent = {
 describe("App", () => {
   it("renders every section when the content has them", () => {
     const html = renderToStaticMarkup(<App content={zonekeeper} />);
-    for (const id of ["how-it-works", "features", "quick-start", "used-on-title"]) expect(html).toContain(`id="${id}"`);
+    for (const id of ["how-it-works", "features", "quick-start", "used-on-title", "faq"]) expect(html).toContain(`id="${id}"`);
     expect(html).toContain("npx @andrewconnell/zonekeeper init example.com");
     expect(html).toContain('id="agent-runbook-title"');
     expect(html).toContain('href="llms.txt"');
   });
 
+  it("ends the page with the questions, after the used-on list", () => {
+    const html = renderToStaticMarkup(<App content={{ ...zonekeeper, usedOn: { sites: [{ name: "example.com", href: "https://example.com" }] } }} />);
+    const sections = [...html.matchAll(/<section[^>]*aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
+    expect(sections.slice(-2)).toEqual(["used-on-title", "faq-title"]);
+  });
+
   it("renders only the hero, header and footer for minimal content", () => {
     const html = renderToStaticMarkup(<App content={minimal} />);
     expect(html).toContain("Does a thing");
-    for (const id of ["how-it-works", "features", "quick-start", "used-on-title"]) expect(html).not.toContain(`id="${id}"`);
+    for (const id of ["how-it-works", "features", "quick-start", "used-on-title", "faq"]) expect(html).not.toContain(`id="${id}"`);
     expect(html).not.toContain("Copy install command");
     expect(html).not.toContain('role="tablist"');
     expect(html).not.toContain("agent-runbook-title");
